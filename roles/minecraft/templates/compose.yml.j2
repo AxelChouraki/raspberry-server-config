@@ -8,6 +8,10 @@ services:
     image: {{ minecraft_image }}
     container_name: minecraft
     restart: unless-stopped
+    # `docker stop` demande au serveur de s'arrêter proprement (commande
+    # `stop` : sauvegarde du monde). Par défaut, Docker le tue au bout de
+    # 10 s, trop court pour sauvegarder un gros monde sur une Pi.
+    stop_grace_period: 2m
     tty: true
     stdin_open: true
     # Local uniquement : les joueurs passent par Tailscale (`tailscale serve`).
