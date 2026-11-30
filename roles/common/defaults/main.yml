@@ -2,6 +2,7 @@
 common_packages:
   - curl
   - ca-certificates
+  - unzip # archives (import d'un monde Minecraft, par exemple)
 
 # Mettre à jour tous les paquets à chaque déploiement (apt full-upgrade).
 common_full_upgrade: true
@@ -9,6 +10,12 @@ common_full_upgrade: true
 # Mises à jour de sécurité automatiques entre deux déploiements
 # (unattended-upgrades).
 common_unattended_upgrades: true
+
+# Activer le contrôle de la mémoire des conteneurs (cgroup « memory »),
+# désactivé par défaut par le noyau des Raspberry Pi. Sans lui, Docker ignore
+# les limites de mémoire (`mem_limit` de Minecraft, par exemple) et
+# `docker stats` n'affiche pas la mémoire. Prend effet au redémarrage.
+common_rpi_cgroup_memory: true
 
 # Désactiver Avahi (mDNS, les noms en `.local`) : inutile ici, les noms
 # viennent de Tailscale (MagicDNS), et il annonce la machine sur le LAN.

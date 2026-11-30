@@ -28,6 +28,21 @@
         group: root
         mode: "0644"
 
+- name: Activer le contrôle de la mémoire des conteneurs
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/cmdline.txt
+    # cmdline.txt tient sur une seule ligne : on ajoute les options à la fin.
+    regexp: '^((?!.*cgroup_enable=memory).*)$'
+    line: '\1 cgroup_enable=memory cgroup_memory=1'
+    backrefs: true
+  register: common_cgroup_memory
+  when: common_rpi_cgroup_memory
+
+- name: Prévenir qu'un redémarrage est nécessaire pour la mémoire des conteneurs
+  ansible.builtin.debug:
+    msg: "Limite de mémoire des conteneurs activée : redémarrer la Pi (`sudo reboot`) pour qu'elle prenne effet."
+  when: common_cgroup_memory is changed
+
 - name: Désactiver Avahi (mDNS)
   when: common_disable_avahi
   block:

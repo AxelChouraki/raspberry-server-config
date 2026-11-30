@@ -15,6 +15,23 @@
 # Pour changer la cible d'un port déjà publié : `sudo tailscale serve reset`
 # puis relancer site.yml.
 
+# Lancé seul (`--tags minecraft` par exemple), le rôle tailscale n'a pas
+# tourné : on vérifie ici que la machine est connectée.
+- name: Lire l'état de Tailscale
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_serve_backend
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: tailscale_running is not defined
+
+- name: Retenir si la machine est connectée
+  ansible.builtin.set_fact:
+    tailscale_running: >-
+      {{ tailscale_serve_backend.rc == 0
+         and (tailscale_serve_backend.stdout | from_json).BackendState | default('') == 'Running' }}
+  when: tailscale_running is not defined
+
 - name: "Lire la configuration de tailscale serve (port {{ tailscale_serve_port }})"
   ansible.builtin.command: tailscale serve status --json
   register: tailscale_serve_status

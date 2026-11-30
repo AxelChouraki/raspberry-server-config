@@ -434,7 +434,7 @@ Restaurer : récupérer le dépôt (`rclone copy gdrive:rpi2-backup/nextcloud-bo
    ```bash
    unzip -l ~/serveur.zip | head -20
    ```
-   (`sudo apt install -y unzip` s'il manque). Si les fichiers (`world/`, `server.properties`...) sont dans un sous-dossier, en tenir compte à l'étape 5.
+   Si les fichiers (`world/`, `server.properties`...) sont dans un sous-dossier, en tenir compte à l'étape 5.
 4. **Sur la Pi**, arrêter le serveur et mettre de côté le dossier actuel (le monde créé au premier déploiement) :
    ```bash
    cd /srv/minecraft && sudo docker compose stop
