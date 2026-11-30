@@ -1,0 +1,25 @@
+---
+# Services Docker activés (défini dans group_vars). Ce rôle ne déploie
+# Minecraft que si "minecraft" figure dans la liste.
+services_enabled: []
+
+minecraft_dir: /srv/minecraft
+
+# Image communautaire de référence : https://docker-minecraft-server.readthedocs.io
+minecraft_image: itzg/minecraft-server:latest
+minecraft_type: VANILLA # PAPER, FABRIC, FORGE...
+minecraft_version: LATEST
+
+# Mémoire Java, et plafond du conteneur (un peu au-dessus pour la JVM).
+minecraft_memory: 3G
+minecraft_mem_limit: 4g
+
+minecraft_port: 25565 # local, sur 127.0.0.1
+minecraft_serve_port: 25565 # sur Tailscale : <machine>.<tailnet>.ts.net:25565
+
+# Variables supplémentaires de l'image (server.properties, etc.).
+minecraft_env:
+  VIEW_DISTANCE: "8"
+  MAX_PLAYERS: "5"
+  DIFFICULTY: normal
+  MOTD: Serveur Minecraft

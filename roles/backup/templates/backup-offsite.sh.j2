@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+#
+# Copie le dépôt Borg de Nextcloud AIO vers {{ backup_rclone_remote }}:{{ backup_rclone_path }}.
+# Lancé chaque nuit par backup-offsite.timer ; à la main : sudo {{ backup_script_path }}
+set -euo pipefail
+
+SRC="{{ backup_source_dir }}"
+DEST="{{ backup_rclone_remote }}:{{ backup_rclone_path }}"
+HC_URL="{{ backup_healthchecks_url }}"
+METRICS="{{ backup_textfile_dir }}/backup_offsite.prom"
+
+# Ping healthchecks.io (suffixe : /start, /fail, ou rien pour « réussi »).
+ping_hc() {
+  if [[ -n "$HC_URL" ]]; then
+    curl -fsS -m 10 --retry 3 -o /dev/null "${HC_URL}$1" || true
+  fi
+}
+
+fail() {
+  echo "ÉCHEC : $*" >&2
+  ping_hc /fail
+  exit 1
+}
+
+ping_hc /start
+
+[[ -d "$SRC" && -n "$(ls -A "$SRC")" ]] \
+  || fail "dépôt Borg absent ou vide ($SRC) : configurer la sauvegarde dans l'interface d'AIO"
+
+rclone listremotes | grep -qx "{{ backup_rclone_remote }}:" \
+  || fail "remote rclone '{{ backup_rclone_remote }}' introuvable : lancer sudo rclone config"
+
+rclone sync "$SRC" "$DEST" --fast-list || fail "rclone sync a échoué"
+
+# Métriques pour Prometheus (écriture atomique).
+size_bytes=$(du -sb "$SRC" | cut -f1)
+tmp=$(mktemp "${METRICS}.XXXXXX")
+cat > "$tmp" <<METRICS_EOF
+# HELP backup_offsite_last_success_timestamp_seconds Date de la dernière copie hors site réussie.
+# TYPE backup_offsite_last_success_timestamp_seconds gauge
+backup_offsite_last_success_timestamp_seconds $(date +%s)
+# HELP backup_offsite_repo_size_bytes Taille du dépôt Borg copié hors site.
+# TYPE backup_offsite_repo_size_bytes gauge
+backup_offsite_repo_size_bytes ${size_bytes}
+METRICS_EOF
+chmod 0644 "$tmp"
+mv "$tmp" "$METRICS"
+
+ping_hc ""
+echo "Sauvegarde hors site réussie ($size_bytes octets)."

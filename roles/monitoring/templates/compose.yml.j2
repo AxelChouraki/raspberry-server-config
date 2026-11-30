@@ -1,0 +1,84 @@
+# {{ ansible_managed }}
+#
+# Tous les conteneurs utilisent le réseau de l'hôte et n'écoutent que sur
+# 127.0.0.1 : aucun port n'est publié. Grafana est accessible via Tailscale
+# (`tailscale serve`), le reste via un tunnel SSH si besoin :
+#   ssh -p {{ ssh_port | default(22) }} -L 9090:127.0.0.1:9090 {{ default_user | default('user') }}@<serveur>
+name: monitoring
+
+services:
+  prometheus:
+    image: {{ monitoring_prometheus_image }}
+    container_name: prometheus
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ monitoring_retention_time }}
+      - --storage.tsdb.retention.size={{ monitoring_retention_size }}
+      - --web.listen-address=127.0.0.1:{{ monitoring_prometheus_port }}
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+
+  alertmanager:
+    image: {{ monitoring_alertmanager_image }}
+    container_name: alertmanager
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=127.0.0.1:{{ monitoring_alertmanager_port }}
+      - --cluster.listen-address= # un seul serveur : pas de cluster
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+
+  # Métriques de la machine (pas des conteneurs) : il voit le système de
+  # l'hôte en lecture seule via /host.
+  node-exporter:
+    image: {{ monitoring_node_exporter_image }}
+    container_name: node-exporter
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=127.0.0.1:{{ monitoring_node_exporter_port }}
+      - --collector.textfile.directory=/host{{ monitoring_textfile_dir }}
+    volumes:
+      - /:/host:ro,rslave
+
+  # Vérifie que les services répondent (configuration par défaut de l'image,
+  # module tcp_connect).
+  blackbox:
+    image: {{ monitoring_blackbox_image }}
+    container_name: blackbox
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+      - --web.listen-address=127.0.0.1:{{ monitoring_blackbox_port }}
+
+  grafana:
+    image: {{ monitoring_grafana_image }}
+    container_name: grafana
+    restart: unless-stopped
+    network_mode: host
+    env_file: grafana.env
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "{{ monitoring_grafana_port }}"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

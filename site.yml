@@ -1,11 +1,11 @@
 ---
 # Point d'entrée unique.
-#   ansible-playbook site.yml                      # tout, sur tous les hôtes
-#   ansible-playbook site.yml --limit rpi2         # un seul hôte
-#   ansible-playbook site.yml --tags ssh,firewall  # quelques rôles seulement
+#   ansible-playbook site.yml                          # tout
+#   ansible-playbook site.yml --tags services          # seulement les services Docker
+#   ansible-playbook site.yml --tags firewall,ssh      # quelques rôles seulement
 # Voir docs/ansible.md.
 
-- name: Socle commun
+- name: Serveur
   hosts: servers
   become: true
   pre_tasks:
@@ -21,24 +21,19 @@
         quiet: true
       tags: [always]
   roles:
+    # Socle
     - { role: common, tags: [common] }
     - { role: users, tags: [users] }
     - { role: hardening, tags: [hardening] }
     - { role: ssh, tags: [ssh] }
     - { role: firewall, tags: [firewall] }
+    - { role: tailscale, tags: [tailscale] }
+    - { role: docker, tags: [docker] }
+    - { role: legacy_cleanup, tags: [legacy_cleanup] }
     - { role: logwatch, tags: [logwatch] }
+    # Services Docker (activés par services_enabled)
+    - { role: monitoring, tags: [services, monitoring] }
+    - { role: minecraft, tags: [services, minecraft] }
+    - { role: nextcloud, tags: [services, nextcloud] }
+    # Sauvegarde hors site
     - { role: backup, tags: [backup] }
-
-- name: Monitoring (chaque hôte surveille les autres)
-  hosts: monitoring
-  become: true
-  roles:
-    - { role: node_exporter, tags: [monitoring, node_exporter] }
-    - { role: alertmanager, tags: [monitoring, alertmanager] }
-    - { role: prometheus, tags: [monitoring, prometheus] }
-
-- name: Tableaux de bord
-  hosts: grafana
-  become: true
-  roles:
-    - { role: grafana, tags: [monitoring, grafana] }

@@ -4,6 +4,26 @@
     name: nftables
     state: present
 
+# Par défaut, `systemctl stop nftables` lance `nft flush ruleset`, ce qui
+# effacerait aussi les règles de Docker et de Tailscale.
+- name: Limiter l'arrêt de nftables à notre table
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/override.conf
+    content: |
+      # {{ ansible_managed }}
+      [Service]
+      ExecStop=
+      ExecStop=-/usr/sbin/nft delete table inet {{ firewall_table }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: firewall_unit_override
+
+- name: Recharger systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: firewall_unit_override is changed
+
 - name: Déployer la configuration nftables
   ansible.builtin.template:
     src: nftables.conf.j2
@@ -19,3 +39,18 @@
     name: nftables
     enabled: true
     state: started
+
+- name: Lister les anciennes tables encore présentes
+  ansible.builtin.command: "nft list table {{ item }}"
+  loop: "{{ firewall_legacy_tables }}"
+  register: firewall_legacy_check
+  changed_when: false
+  failed_when: false
+
+- name: Supprimer les anciennes tables
+  ansible.builtin.command: "nft delete table {{ item.item }}"
+  loop: "{{ firewall_legacy_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.rc == 0
+  changed_when: true

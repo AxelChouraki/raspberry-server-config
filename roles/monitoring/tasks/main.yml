@@ -1,0 +1,8 @@
+---
+- name: Déployer le monitoring
+  ansible.builtin.include_tasks: present.yml
+  when: "'monitoring' in services_enabled"
+
+- name: Arrêter le monitoring
+  ansible.builtin.include_tasks: absent.yml
+  when: "'monitoring' not in services_enabled"

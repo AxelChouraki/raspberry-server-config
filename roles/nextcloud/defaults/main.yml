@@ -1,0 +1,32 @@
+---
+# Services Docker activés (défini dans group_vars). Ce rôle ne déploie
+# Nextcloud que si "nextcloud" figure dans la liste.
+services_enabled: []
+
+nextcloud_dir: /srv/nextcloud
+
+# Les données vivent dans un fichier disque de taille fixe, formaté en ext4 et
+# monté comme une partition : Nextcloud ne peut pas dépasser cette taille.
+# Augmenter la valeur puis relancer site.yml agrandit le disque (jamais
+# l'inverse).
+nextcloud_data_size: 80G
+nextcloud_data_image: "{{ nextcloud_dir }}/storage.img"
+nextcloud_data_mount: "{{ nextcloud_dir }}/storage"
+nextcloud_data_dir: "{{ nextcloud_data_mount }}/data"
+
+# Dossier où la sauvegarde Borg intégrée d'AIO écrit son dépôt. À saisir dans
+# l'interface d'AIO lors de la première configuration.
+nextcloud_backup_dir: /srv/backup/nextcloud-borg
+
+nextcloud_aio_image: ghcr.io/nextcloud-releases/all-in-one:latest
+
+# Ports locaux (127.0.0.1) : Nextcloud lui-même, et l'interface d'administration
+# d'AIO (HTTPS auto-signé).
+nextcloud_apache_port: 11000
+nextcloud_aio_admin_port: 8080
+
+# Ports sur Tailscale :
+#   https://<machine>.<tailnet>.ts.net        -> Nextcloud
+#   https://<machine>.<tailnet>.ts.net:8443   -> administration AIO
+nextcloud_serve_port: 443
+nextcloud_aio_admin_serve_port: 8443

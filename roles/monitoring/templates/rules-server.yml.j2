@@ -1,0 +1,55 @@
+# {{ ansible_managed }}
+groups:
+  - name: server
+    rules:
+      # Toujours active. Alertmanager l'envoie chaque minute au témoin externe
+      # (healthchecks.io) : si le signal s'arrête, le témoin prévient sur
+      # Discord que le serveur, le monitoring ou la connexion est tombé.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: Signal de vie envoyé au témoin externe
+
+      - alert: ServiceDown
+        expr: probe_success == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+{% raw %}
+          summary: "Le service {{ $labels.service }} ne répond plus"
+{% endraw %}
+
+      - alert: DiskAlmostFull
+        expr: >-
+          (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"}
+               / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"}) * 100
+          > {{ monitoring_disk_usage_warning_percent }}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Disque {{ $labels.mountpoint }} rempli à {{ $value | humanize }} %"
+{% endraw %}
+{% if backup_offsite_enabled and 'nextcloud' in services_enabled %}
+
+      - alert: BackupTooOld
+        expr: time() - backup_offsite_last_success_timestamp_seconds > {{ monitoring_backup_max_age_hours }} * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Aucune sauvegarde hors site réussie depuis plus de {{ monitoring_backup_max_age_hours }} h"
+
+      - alert: BackupTooBig
+        expr: backup_offsite_repo_size_bytes > {{ monitoring_backup_size_warning_bytes }}
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Le dépôt de sauvegarde pèse {{ $value | humanize1024 }}o : il approche la limite de Google Drive"
+{% endraw %}
+{% endif %}

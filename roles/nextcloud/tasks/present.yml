@@ -1,0 +1,120 @@
+---
+- name: Créer les dossiers de Nextcloud
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ nextcloud_dir }}"
+    - "{{ nextcloud_data_mount }}"
+
+- name: Créer le dossier de sauvegarde
+  ansible.builtin.file:
+    path: "{{ nextcloud_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# --- Disque de données à taille fixe ---------------------------------------
+
+- name: Examiner le disque de données
+  ansible.builtin.stat:
+    path: "{{ nextcloud_data_image }}"
+  register: nextcloud_image
+
+- name: Créer le disque de données
+  ansible.builtin.command: "fallocate -l {{ nextcloud_data_size }} {{ nextcloud_data_image }}"
+  when: not nextcloud_image.stat.exists
+  changed_when: true
+
+# -m 0 : pas de blocs réservés à root, toute la taille est utilisable.
+- name: Formater le disque de données
+  ansible.builtin.command: "mkfs.ext4 -q -m 0 -L nextcloud-data {{ nextcloud_data_image }}"
+  when: not nextcloud_image.stat.exists
+  changed_when: true
+
+- name: Protéger le fichier disque
+  ansible.builtin.file:
+    path: "{{ nextcloud_data_image }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: nextcloud_image.stat.exists or not ansible_check_mode
+
+- name: Monter le disque de données
+  ansible.posix.mount:
+    path: "{{ nextcloud_data_mount }}"
+    src: "{{ nextcloud_data_image }}"
+    fstype: ext4
+    opts: loop,noatime,nofail
+    state: mounted
+
+- name: Agrandir le disque si la taille demandée a augmenté
+  when:
+    - nextcloud_image.stat.exists
+    - nextcloud_image.stat.size < (nextcloud_data_size | ansible.builtin.human_to_bytes)
+  block:
+    - name: Agrandir le fichier disque
+      ansible.builtin.command: "truncate -s {{ nextcloud_data_size }} {{ nextcloud_data_image }}"
+      changed_when: true
+
+    - name: Trouver le périphérique loop du disque
+      ansible.builtin.command: "findmnt -n -o SOURCE {{ nextcloud_data_mount }}"
+      register: nextcloud_loop_device
+      changed_when: false
+
+    - name: Prendre en compte la nouvelle taille
+      ansible.builtin.command: "losetup -c {{ nextcloud_loop_device.stdout }}"
+      changed_when: true
+
+    - name: Agrandir le système de fichiers (à chaud)
+      ansible.builtin.command: "resize2fs {{ nextcloud_loop_device.stdout }}"
+      changed_when: true
+
+# www-data (uid 33) dans les conteneurs Nextcloud.
+- name: Créer le dossier de données de Nextcloud
+  ansible.builtin.file:
+    path: "{{ nextcloud_data_dir }}"
+    state: directory
+    owner: "33"
+    group: "0"
+    mode: "0750"
+
+# --- Conteneur maître d'AIO -------------------------------------------------
+
+- name: Déployer le fichier Docker Compose
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ nextcloud_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Démarrer le conteneur maître de Nextcloud AIO
+  community.docker.docker_compose_v2:
+    project_src: "{{ nextcloud_dir }}"
+    state: present
+    pull: missing
+
+- name: Publier Nextcloud sur Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: https
+    tailscale_serve_port: "{{ nextcloud_serve_port }}"
+    tailscale_serve_target: "http://127.0.0.1:{{ nextcloud_apache_port }}"
+    tailscale_serve_state: present
+
+- name: Publier l'administration AIO sur Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: https
+    tailscale_serve_port: "{{ nextcloud_aio_admin_serve_port }}"
+    tailscale_serve_target: "https+insecure://127.0.0.1:{{ nextcloud_aio_admin_port }}"
+    tailscale_serve_state: present

@@ -1,0 +1,50 @@
+---
+- name: Déployer Minecraft
+  when: "'minecraft' in services_enabled"
+  block:
+    - name: Créer le dossier de Minecraft
+      ansible.builtin.file:
+        path: "{{ minecraft_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Déployer le fichier Docker Compose
+      ansible.builtin.template:
+        src: compose.yml.j2
+        dest: "{{ minecraft_dir }}/compose.yml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Démarrer Minecraft
+      community.docker.docker_compose_v2:
+        project_src: "{{ minecraft_dir }}"
+        state: present
+        pull: missing
+        remove_orphans: true
+
+- name: Arrêter Minecraft (le monde est conservé)
+  when: "'minecraft' not in services_enabled"
+  block:
+    - name: Vérifier si Minecraft a été déployé
+      ansible.builtin.stat:
+        path: "{{ minecraft_dir }}/compose.yml"
+      register: minecraft_compose
+
+    - name: Arrêter Minecraft
+      community.docker.docker_compose_v2:
+        project_src: "{{ minecraft_dir }}"
+        state: absent
+      when: minecraft_compose.stat.exists
+
+- name: Publier Minecraft sur Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: tcp
+    tailscale_serve_port: "{{ minecraft_serve_port }}"
+    tailscale_serve_target: "tcp://127.0.0.1:{{ minecraft_port }}"
+    tailscale_serve_state: "{{ 'present' if 'minecraft' in services_enabled else 'absent' }}"

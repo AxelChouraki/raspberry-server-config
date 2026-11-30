@@ -1,0 +1,59 @@
+---
+# Services Docker activés (défini dans group_vars). Ce rôle ne déploie le
+# monitoring que si "monitoring" figure dans la liste.
+services_enabled: []
+
+monitoring_dir: /srv/monitoring
+
+# Images. "latest" suit les nouvelles versions à chaque `docker compose pull` ;
+# épingler une version (ex. prom/prometheus:v3.5.0) pour plus de stabilité.
+monitoring_prometheus_image: prom/prometheus:latest
+monitoring_alertmanager_image: prom/alertmanager:latest
+monitoring_node_exporter_image: prom/node-exporter:latest
+monitoring_blackbox_image: prom/blackbox-exporter:latest
+monitoring_grafana_image: grafana/grafana:latest
+
+# Tous les composants écoutent uniquement sur 127.0.0.1 (réseau de l'hôte).
+monitoring_prometheus_port: 9090
+monitoring_alertmanager_port: 9093
+monitoring_node_exporter_port: 9100
+monitoring_blackbox_port: 9115
+monitoring_grafana_port: 3000
+
+# Port de Grafana sur le réseau Tailscale : https://<machine>.<tailnet>.ts.net:3000
+monitoring_grafana_serve_port: 3000
+
+monitoring_scrape_interval: 15s
+monitoring_retention_time: 30d
+monitoring_retention_size: 5GB
+
+# Dossier lu par node_exporter pour les métriques écrites par des scripts
+# (ex. date de la dernière sauvegarde).
+monitoring_textfile_dir: /var/lib/node_exporter/textfile
+
+# Services dont Prometheus vérifie qu'ils répondent (connexion TCP).
+# Grafana est toujours testé ; les autres seulement s'ils sont activés.
+monitoring_probe_targets:
+  grafana: "127.0.0.1:3000"
+  nextcloud: "127.0.0.1:11000"
+  minecraft: "127.0.0.1:25565"
+
+# Seuils d'alerte.
+monitoring_disk_usage_warning_percent: 85
+monitoring_backup_max_age_hours: 30
+monitoring_backup_size_warning_bytes: 90000000000 # 90 Go, pour un Google Drive de 100 Go
+
+# Secrets (définis dans le vault).
+discord_webhook_url: ""
+grafana_admin_password: ""
+# URL de ping healthchecks.io : Alertmanager y envoie l'alerte « Watchdog »
+# chaque minute. Vide = pas de témoin externe.
+healthchecks_watchdog_url: ""
+
+# Activé par le rôle backup ; sert aux alertes de sauvegarde.
+backup_offsite_enabled: false
+
+monitoring_grafana_datasource_uid: prometheus-local
+monitoring_grafana_dashboards:
+  - name: node-exporter-full
+    url: https://grafana.com/api/dashboards/1860/revisions/32/download

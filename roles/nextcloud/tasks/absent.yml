@@ -1,0 +1,41 @@
+---
+# Arrête Nextcloud. Les données et la sauvegarde sont conservées, le disque de
+# données reste monté.
+- name: Vérifier si Nextcloud a été déployé
+  ansible.builtin.stat:
+    path: "{{ nextcloud_dir }}/compose.yml"
+  register: nextcloud_compose
+
+# Les conteneurs de Nextcloud sont créés par le conteneur maître d'AIO, pas par
+# Compose : il faut les arrêter à part.
+- name: Lister les conteneurs créés par AIO
+  ansible.builtin.command: docker ps -q --filter "name=^nextcloud-aio-"
+  register: nextcloud_aio_containers
+  changed_when: false
+  when: nextcloud_compose.stat.exists
+
+- name: Arrêter les conteneurs créés par AIO
+  ansible.builtin.command: "docker stop {{ nextcloud_aio_containers.stdout_lines | join(' ') }}"
+  when:
+    - nextcloud_compose.stat.exists
+    - nextcloud_aio_containers.stdout_lines | length > 0
+  changed_when: true
+
+- name: Arrêter le conteneur maître
+  community.docker.docker_compose_v2:
+    project_src: "{{ nextcloud_dir }}"
+    state: absent
+  when: nextcloud_compose.stat.exists
+
+- name: Retirer Nextcloud de Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: https
+    tailscale_serve_port: "{{ item }}"
+    tailscale_serve_target: ""
+    tailscale_serve_state: absent
+  loop:
+    - "{{ nextcloud_serve_port }}"
+    - "{{ nextcloud_aio_admin_serve_port }}"

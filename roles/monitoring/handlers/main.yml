@@ -1,0 +1,7 @@
+---
+# Les configurations sont montées en lecture seule dans les conteneurs :
+# un redémarrage suffit pour qu'ils les relisent.
+- name: Restart monitoring
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: restarted

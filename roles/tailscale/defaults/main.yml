@@ -1,0 +1,10 @@
+---
+# Clé d'authentification (secret : à définir dans le vault). Vide = connexion
+# manuelle avec `sudo tailscale up` après le premier déploiement.
+tailscale_authkey: ""
+
+# Nom de la machine dans le réseau Tailscale (donne rpi2.<tailnet>.ts.net).
+tailscale_hostname: "{{ inventory_hostname }}"
+
+# Options supplémentaires passées à `tailscale up`.
+tailscale_up_extra_args: []

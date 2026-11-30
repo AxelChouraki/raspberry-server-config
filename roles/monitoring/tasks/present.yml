@@ -1,0 +1,131 @@
+---
+- name: Créer les dossiers du monitoring
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ monitoring_dir }}"
+    - "{{ monitoring_dir }}/prometheus"
+    - "{{ monitoring_dir }}/prometheus/rules"
+    - "{{ monitoring_dir }}/alertmanager"
+    - "{{ monitoring_dir }}/grafana/provisioning/datasources"
+    - "{{ monitoring_dir }}/grafana/provisioning/dashboards"
+    - "{{ monitoring_dir }}/grafana/dashboards"
+    - "{{ monitoring_textfile_dir }}"
+
+- name: Déployer la configuration de Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ monitoring_dir }}/prometheus/prometheus.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart monitoring
+
+- name: Copier les règles d'alerte
+  ansible.builtin.copy:
+    src: rules/
+    dest: "{{ monitoring_dir }}/prometheus/rules/"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart monitoring
+
+- name: Déployer les règles propres à ce serveur
+  ansible.builtin.template:
+    src: rules-server.yml.j2
+    dest: "{{ monitoring_dir }}/prometheus/rules/server.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart monitoring
+
+# Lisible par l'utilisateur nobody (65534) du conteneur, pas par les autres :
+# le fichier contient le webhook Discord.
+- name: Déployer la configuration d'Alertmanager
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ monitoring_dir }}/alertmanager/alertmanager.yml"
+    owner: root
+    group: "65534"
+    mode: "0640"
+  notify: Restart monitoring
+
+- name: Provisionner la source de données Grafana
+  ansible.builtin.template:
+    src: grafana-datasource.yml.j2
+    dest: "{{ monitoring_dir }}/grafana/provisioning/datasources/prometheus.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart monitoring
+
+- name: Provisionner le chargement des tableaux de bord
+  ansible.builtin.template:
+    src: grafana-dashboards.yml.j2
+    dest: "{{ monitoring_dir }}/grafana/provisioning/dashboards/local.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart monitoring
+
+- name: Télécharger les tableaux de bord
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ monitoring_dir }}/grafana/dashboards/{{ item.name }}.json"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ monitoring_grafana_dashboards }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# Les exports grafana.com référencent parfois la source par un placeholder
+# d'import (${DS_PROMETHEUS}) que le provisioning par fichier ne résout pas.
+- name: Pointer les tableaux de bord vers la source provisionnée
+  ansible.builtin.replace:
+    path: "{{ monitoring_dir }}/grafana/dashboards/{{ item.name }}.json"
+    regexp: '\$\{DS_PROMETHEUS\}'
+    replace: "{{ monitoring_grafana_datasource_uid }}"
+  loop: "{{ monitoring_grafana_dashboards }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Déployer les secrets de Grafana
+  ansible.builtin.copy:
+    dest: "{{ monitoring_dir }}/grafana.env"
+    content: |
+      GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart monitoring
+
+- name: Déployer le fichier Docker Compose
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ monitoring_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Démarrer le monitoring
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+
+- name: Publier Grafana sur Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: https
+    tailscale_serve_port: "{{ monitoring_grafana_serve_port }}"
+    tailscale_serve_target: "http://127.0.0.1:{{ monitoring_grafana_port }}"
+    tailscale_serve_state: present

@@ -1,0 +1,23 @@
+---
+# Utilisateurs ajoutés au groupe docker. Attention : ce groupe équivaut à root.
+docker_users: []
+
+# /etc/docker/daemon.json.
+#   ip : adresse par défaut des ports publiés. 127.0.0.1 = un `-p 8080:80`
+#        oublié reste local au lieu d'écouter sur toutes les interfaces.
+#   log-driver local : journaux compressés et bornés en taille.
+docker_daemon_options:
+  ip: 127.0.0.1
+  log-driver: local
+  log-opts:
+    max-size: 10m
+    max-file: "3"
+
+# Paquets des distributions qui entrent en conflit avec Docker CE.
+docker_conflicting_packages:
+  - docker.io
+  - docker-compose
+  - docker-doc
+  - podman-docker
+  - containerd
+  - runc

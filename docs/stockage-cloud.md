@@ -70,9 +70,10 @@ Si le besoin téléphone est surtout la sauvegarde des photos, **Immich** fait m
 | Serveur | rpi2 (NVMe 1 To), sur le LAN de la Freebox comme aujourd'hui |
 | Logiciel | **Nextcloud AIO** (Docker) : mises à jour en un clic, sauvegarde Borg intégrée |
 | Accès | **Tailscale** : aucun port ouvert sur la Freebox, partage de la seule machine Nextcloud avec chaque proche, double authentification sur le compte Tailscale |
-| Exposition publique | Aucune. Pas de Cloudflare Tunnel pour le cloud |
-| Sauvegarde hors site | **Provisoire** : Google Drive (100 Go, abonnement existant), pour les données irremplaçables seulement (documents, photos), chiffrées avant l'envoi. **Cible recommandée** : Storage Box Hetzner (voir plus bas) |
-| Sauvegarde locale | Sauvegarde Borg d'AIO vers un disque USB branché sur rpi2 |
+| Exposition publique | Aucune, pour aucun service (politique globale du serveur, voir [ansible.md](ansible.md#vue-densemble)) |
+| Taille | Données Nextcloud plafonnées à **80 Go** (disque à taille fixe), pour que la sauvegarde et son historique tiennent dans 100 Go |
+| Sauvegarde locale | Sauvegarde Borg quotidienne d'AIO dans `/srv/backup/nextcloud-borg`. Elle est sur le même SSD : elle protège des erreurs, pas d'une panne du disque. Un disque USB dédié serait mieux |
+| Sauvegarde hors site | **Provisoire** : copie quotidienne du dépôt Borg (déjà chiffré) vers Google Drive (100 Go, abonnement existant), alerte au-delà de 90 Go. **Cible recommandée** : Storage Box Hetzner (voir plus bas) |
 | Débit | Limitation de débit sur le port du switch où est branchée rpi2, pour ne jamais saturer l'upload de la maison |
 
 Pourquoi pas l'architecture complète (OPNsense, DMZ, VLAN) : sans aucun service exposé, la segmentation n'a presque plus rien à protéger, alors que les vrais risques d'un cloud perso (perte de données, compte compromis, mises à jour oubliées) se règlent par la sauvegarde, le VPN et AIO. L'architecture complète reste décrite dans [architecture.md](architecture.md) pour le jour où un service public dynamique ou l'isolation des objets connectés le justifiera.

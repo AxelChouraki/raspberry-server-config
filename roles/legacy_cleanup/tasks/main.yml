@@ -1,0 +1,58 @@
+---
+- name: Lister les services de la machine
+  ansible.builtin.service_facts:
+
+- name: Arrêter et désactiver l'ancien monitoring natif
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ legacy_cleanup_services }}"
+  when: (item ~ '.service') in ansible_facts.services
+
+- name: Désinstaller Grafana (paquet)
+  ansible.builtin.apt:
+    name: grafana
+    state: absent
+
+- name: Supprimer les anciens binaires, unités et fichiers
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ legacy_cleanup_binaries + legacy_cleanup_paths }}"
+  register: legacy_cleanup_files
+
+- name: Recharger systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: legacy_cleanup_files is changed
+
+- name: Trouver les anciennes archives décompressées dans /opt
+  ansible.builtin.find:
+    paths: /opt
+    patterns:
+      - "prometheus-*"
+      - "alertmanager-*"
+      - "node_exporter-*"
+    file_type: directory
+  register: legacy_cleanup_opt
+
+- name: Supprimer les anciennes archives décompressées
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ legacy_cleanup_opt.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Supprimer l'ancien rappel de sauvegarde
+  ansible.builtin.cron:
+    name: Rappel mensuel
+    state: absent
+
+- name: Supprimer les anciennes configurations et données
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ legacy_cleanup_data_paths }}"
+  when: legacy_cleanup_remove_data

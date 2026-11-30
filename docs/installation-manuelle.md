@@ -1,6 +1,6 @@
 # Installation manuelle
 
-Ce qui se fait à la main, avant ou à côté d'Ansible. Tout le reste (SSH, pare-feu, utilisateurs, monitoring, logs) est automatisé par les rôles : voir [ansible.md](ansible.md). Les notes d'origine, plus détaillées, sont dans [archive/manual_config.txt](archive/manual_config.txt).
+Ce qui se fait à la main, avant Ansible. Tout le reste (SSH, pare-feu, utilisateurs, Tailscale, Docker, services, sauvegarde) est automatisé par les rôles : voir [ansible.md](ansible.md). Les notes d'origine, plus détaillées, sont dans [archive/manual_config.txt](archive/manual_config.txt).
 
 ## Préparer une Raspberry Pi
 
@@ -35,7 +35,7 @@ Disposition envisagée pour le NVMe de 1 To :
 | Point de montage | Taille | Usage |
 |------------------|--------|-------|
 | `/` | 20 Go | Système |
-| `/srv` | ~200 Go | Services (Prometheus, Grafana, Minecraft) |
+| `/srv` | ~200 Go | Services Docker (monitoring, Minecraft, Nextcloud) |
 | `/data` | le reste | Fichiers |
 
 Monter par `PARTUUID` dans `/etc/fstab` avec `defaults,noatime`.
@@ -56,29 +56,6 @@ ssh-audit -p 2002 192.168.1.46
 
 À lancer dans un terminal Linux pour avoir les couleurs du rapport. Les algorithmes déployés par le rôle `ssh` suivent ses recommandations.
 
-## Serveur Minecraft
+## Services
 
-Non automatisé.
-
-```bash
-sudo mkdir /opt/minecraft-server && cd /opt/minecraft-server
-sudo wget <URL du server.jar de la version voulue>
-sudo java -Xms2G -Xmx4G -jar server.jar nogui   # premier lancement : génère eula.txt
-sudo nano eula.txt                               # eula=true
-sudo nano server.properties                      # view-distance=4, max-players=5
-sudo screen java -Xms2G -Xmx4G -jar server.jar nogui
-```
-
-Détacher le `screen` avec `Ctrl+A` puis `D` ; y revenir avec `screen -r`. Le port 25565 est ouvert par `firewall_public_tcp_ports`.
-
-Pistes d'amélioration : une unité systemd plutôt que `screen`, un utilisateur dédié plutôt que `root`, et le placer en DMZ dans l'architecture cible.
-
-## Interfaces web
-
-| Service | Adresse | Identifiants |
-|---------|---------|--------------|
-| Grafana | `http://<serveur>:3000` | `admin` + mot de passe du vault |
-| Prometheus | `http://<serveur>:9090` | aucun |
-| Alertmanager | `http://<serveur>:9093` | aucun |
-
-Accessibles uniquement depuis les réseaux listés dans `firewall_trusted_sources`.
+Minecraft, Nextcloud et le monitoring sont désormais des services Docker déployés par Ansible, accessibles uniquement via Tailscale : voir [ansible.md](ansible.md#activer-ou-désactiver-un-service). Les étapes manuelles restantes (Tailscale, healthchecks.io, AIO, rclone) y sont décrites.

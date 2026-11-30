@@ -1,29 +1,74 @@
 ---
-- name: Installer les dépendances du script
-  ansible.builtin.apt:
-    name: python3-requests
-    state: present
+- name: Mettre en place la sauvegarde hors site
+  when: backup_offsite_enabled
+  block:
+    - name: Installer rclone
+      ansible.builtin.apt:
+        name:
+          - rclone
+          - curl
+        state: present
 
-- name: Créer le dossier du script
-  ansible.builtin.file:
-    path: "{{ backup_reminder_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
+    - name: Créer le dossier des métriques
+      ansible.builtin.file:
+        path: "{{ backup_textfile_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
 
-- name: Déployer le script de rappel
-  ansible.builtin.template:
-    src: back_up_reminder.py.j2
-    dest: "{{ backup_reminder_dir }}/back_up_reminder.py"
-    owner: root
-    group: root
-    mode: "0700" # contient le webhook Discord
+    - name: Déployer le script de sauvegarde
+      ansible.builtin.template:
+        src: backup-offsite.sh.j2
+        dest: "{{ backup_script_path }}"
+        owner: root
+        group: root
+        mode: "0700" # contient l'URL de ping
 
-- name: Planifier le rappel
-  ansible.builtin.cron:
-    name: Rappel mensuel
-    minute: "{{ backup_reminder_cron_minute }}"
-    hour: "{{ backup_reminder_cron_hour }}"
-    day: "{{ backup_reminder_cron_day }}"
-    job: "/usr/bin/python3 {{ backup_reminder_dir }}/back_up_reminder.py"
+    - name: Déployer le service et le minuteur systemd
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - backup-offsite.service
+        - backup-offsite.timer
+      register: backup_units
+
+    - name: Activer le minuteur
+      ansible.builtin.systemd:
+        name: backup-offsite.timer
+        enabled: true
+        state: started
+        daemon_reload: "{{ backup_units is changed }}"
+
+    - name: Vérifier que le remote rclone existe
+      ansible.builtin.command: rclone listremotes
+      register: backup_rclone_remotes
+      changed_when: false
+      failed_when: false
+
+    - name: Prévenir si rclone n'est pas encore configuré
+      ansible.builtin.debug:
+        msg: >-
+          Le remote rclone "{{ backup_rclone_remote }}" n'existe pas encore :
+          lancer `sudo rclone config` sur le serveur (voir docs/ansible.md).
+          D'ici là, la sauvegarde hors site échouera et l'alerte se déclenchera.
+      when: (backup_rclone_remote ~ ':') not in backup_rclone_remotes.stdout_lines
+
+- name: Désactiver la sauvegarde hors site
+  when: not backup_offsite_enabled
+  block:
+    - name: Vérifier si le minuteur existe
+      ansible.builtin.stat:
+        path: /etc/systemd/system/backup-offsite.timer
+      register: backup_timer
+
+    - name: Arrêter le minuteur
+      ansible.builtin.systemd:
+        name: backup-offsite.timer
+        enabled: false
+        state: stopped
+      when: backup_timer.stat.exists

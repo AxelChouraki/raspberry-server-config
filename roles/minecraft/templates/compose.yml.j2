@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+#
+# Console du serveur : docker exec -it minecraft rcon-cli
+name: minecraft
+
+services:
+  minecraft:
+    image: {{ minecraft_image }}
+    container_name: minecraft
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    # Local uniquement : les joueurs passent par Tailscale (`tailscale serve`).
+    ports:
+      - "127.0.0.1:{{ minecraft_port }}:25565"
+    environment:
+      EULA: "TRUE"
+      TYPE: "{{ minecraft_type }}"
+      VERSION: "{{ minecraft_version }}"
+      MEMORY: "{{ minecraft_memory }}"
+{% for key, value in minecraft_env.items() %}
+      {{ key }}: "{{ value }}"
+{% endfor %}
+    mem_limit: {{ minecraft_mem_limit }}
+    volumes:
+      - ./data:/data

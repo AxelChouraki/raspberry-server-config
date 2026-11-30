@@ -1,30 +1,35 @@
 #!/usr/sbin/nft -f
 # {{ ansible_managed }}
-{% set peers = [] %}
-{% for host in groups.get(firewall_monitoring_group, []) if host != inventory_hostname %}
-{% set _ = peers.append(hostvars[host].ansible_host | default(host)) %}
-{% endfor %}
-{% set trusted4 = firewall_trusted_sources | reject('search', ':') | list %}
-{% set trusted6 = firewall_trusted_sources | select('search', ':') | list %}
+#
+# PAS de `flush ruleset` ici : Docker, Tailscale et Fail2ban ont leurs propres
+# tables nftables, qu'il ne faut pas effacer. On ne remplace que la nôtre,
+# de façon atomique (les trois instructions forment une seule transaction).
+#
+# Avec nftables, un paquet doit être accepté par TOUTES les tables qui le
+# voient : un `drop` ici est définitif, même si Docker l'accepte dans la sienne.
 {% set ssh4 = firewall_ssh_sources | reject('search', ':') | list %}
 {% set ssh6 = firewall_ssh_sources | select('search', ':') | list %}
-{% set trusted_ports = (firewall_trusted_tcp_ports + firewall_cloudflare_tcp_ports) | unique %}
 
-flush ruleset
+table inet {{ firewall_table }}
+delete table inet {{ firewall_table }}
 
-table inet filter {
+table inet {{ firewall_table }} {
+    # Trafic à destination de la machine elle-même.
     chain input {
-        type filter hook input priority 0; policy drop;
+        type filter hook input priority filter; policy drop;
 
         ct state established,related accept
         ct state invalid drop
         iif lo accept
 
         # ICMP : ping, et indispensable au fonctionnement d'IPv6 (NDP, PMTU)
-        meta l4proto icmp accept
-        meta l4proto ipv6-icmp accept
+        meta l4proto { icmp, ipv6-icmp } accept
 
-        # SSH
+        # Tout ce qui arrive par Tailscale. Qui a droit à quoi se règle dans
+        # les règles d'accès (ACL) de Tailscale, pas ici.
+        iifname "{{ firewall_tailscale_interface }}" accept
+
+        # SSH : porte de secours si Tailscale ne répond plus.
 {% if not firewall_ssh_sources %}
         tcp dport {{ ssh_port }} accept
 {% endif %}
@@ -34,47 +39,17 @@ table inet filter {
 {% if ssh6 %}
         ip6 saddr { {{ ssh6 | join(', ') }} } tcp dport {{ ssh_port }} accept
 {% endif %}
-{% if firewall_public_tcp_ports %}
-
-        # Ports publics (TCP)
-        tcp dport { {{ firewall_public_tcp_ports | join(', ') }} } accept
-{% endif %}
-{% if firewall_public_udp_ports %}
-
-        # Ports publics (UDP)
-        udp dport { {{ firewall_public_udp_ports | join(', ') }} } accept
-{% endif %}
-{% if trusted_ports and trusted4 %}
-
-        # Réseaux de confiance (IPv4)
-        ip saddr { {{ trusted4 | join(', ') }} } tcp dport { {{ trusted_ports | join(', ') }} } accept
-{% endif %}
-{% if trusted_ports and trusted6 %}
-
-        # Réseaux de confiance (IPv6)
-        ip6 saddr { {{ trusted6 | join(', ') }} } tcp dport { {{ trusted_ports | join(', ') }} } accept
-{% endif %}
-{% if peers and firewall_monitoring_tcp_ports %}
-
-        # Surveillance mutuelle (groupe {{ firewall_monitoring_group }})
-        ip saddr { {{ peers | join(', ') }} } tcp dport { {{ firewall_monitoring_tcp_ports | join(', ') }} } accept
-{% endif %}
-{% if peers and firewall_monitoring_udp_ports %}
-        ip saddr { {{ peers | join(', ') }} } udp dport { {{ firewall_monitoring_udp_ports | join(', ') }} } accept
-{% endif %}
-{% if firewall_cloudflare_tcp_ports %}
-
-        # Cloudflare uniquement
-        ip saddr { {{ firewall_cloudflare_ipv4 | join(', ') }} } tcp dport { {{ firewall_cloudflare_tcp_ports | join(', ') }} } accept
-        ip6 saddr { {{ firewall_cloudflare_ipv6 | join(', ') }} } tcp dport { {{ firewall_cloudflare_tcp_ports | join(', ') }} } accept
-{% endif %}
     }
 
+    # Trafic qui traverse la machine, c'est-à-dire vers les conteneurs Docker.
+    # Docker y ouvre ses propres règles pour les ports publiés : cette chaîne
+    # passe avant les siennes et refuse toute nouvelle connexion venant du
+    # réseau physique. Un conteneur publié par erreur sur 0.0.0.0 reste donc
+    # injoignable depuis le LAN. Les conteneurs, eux, sortent librement.
     chain forward {
-        type filter hook forward priority 0; policy drop;
-    }
+        type filter hook forward priority filter - 10; policy accept;
 
-    chain output {
-        type filter hook output priority 0; policy accept;
+        ct state established,related accept
+        iifname { {{ firewall_external_interfaces | map('to_json') | join(', ') }} } ct state new drop
     }
 }

@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+#
+# Seul le conteneur maître d'AIO est décrit ici : c'est lui qui crée et met à
+# jour les autres (Nextcloud, base de données, Redis, sauvegarde Borg...).
+# Les noms du conteneur et du volume sont imposés par AIO.
+# Doc : https://github.com/nextcloud/all-in-one
+name: nextcloud-aio
+
+services:
+  nextcloud-aio-mastercontainer:
+    image: {{ nextcloud_aio_image }}
+    init: true
+    restart: always
+    container_name: nextcloud-aio-mastercontainer
+    volumes:
+      - nextcloud_aio_mastercontainer:/mnt/docker-aio-config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Interface d'administration d'AIO, locale uniquement (publiée sur
+    # Tailscale par `tailscale serve`).
+    ports:
+      - "127.0.0.1:{{ nextcloud_aio_admin_port }}:8080"
+    environment:
+      # Nextcloud derrière un reverse proxy local (tailscale serve) :
+      # Apache n'écoute que sur 127.0.0.1.
+      APACHE_PORT: "{{ nextcloud_apache_port }}"
+      APACHE_IP_BINDING: 127.0.0.1
+      # Le domaine (<machine>.<tailnet>.ts.net) n'est pas joignable depuis
+      # Internet : on saute la vérification de domaine d'AIO.
+      SKIP_DOMAIN_VALIDATION: "true"
+      # Données sur le disque à taille fixe.
+      NEXTCLOUD_DATADIR: {{ nextcloud_data_dir }}
+
+volumes:
+  nextcloud_aio_mastercontainer:
+    name: nextcloud_aio_mastercontainer

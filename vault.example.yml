@@ -16,3 +16,11 @@ vault_user_passwords:
   wsl: "$6$..."
   boulot: "$6$..."
   sramy: "$6$..."
+
+# Optionnel. Clé d'authentification Tailscale (console Tailscale > Settings >
+# Keys). Sans elle, lancer `sudo tailscale up` à la main une fois.
+vault_tailscale_authkey: "tskey-auth-..."
+
+# Optionnel. URL de ping des contrôles healthchecks.io (voir docs/ansible.md).
+vault_healthchecks_watchdog_url: "https://hc-ping.com/<uuid-watchdog>"
+vault_healthchecks_backup_url: "https://hc-ping.com/<uuid-sauvegarde>"

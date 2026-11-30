@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Copie hors site quotidienne du dépôt Borg de Nextcloud
+
+[Timer]
+OnCalendar={{ backup_on_calendar }}
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

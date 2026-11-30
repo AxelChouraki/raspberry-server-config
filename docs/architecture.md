@@ -1,6 +1,6 @@
 # Architecture réseau cible
 
-> **Décision (novembre 2026)** : pour le cloud personnel, l'architecture retenue est volontairement simple : **Tailscale + Nextcloud AIO sur rpi2, sur le LAN de la Freebox, sans DMZ, VLAN ni sous-réseau dédié**. Détails et raisons dans [stockage-cloud.md](stockage-cloud.md#décision-retenue-novembre-2026). Le reste de ce document décrit l'architecture segmentée complète, à reprendre si un service public dynamique ou l'isolation des objets connectés le justifie un jour.
+> **Document de référence, pas la cible actuelle.** Depuis novembre 2026, la politique est : **rien d'exposé sur Internet, tout via Tailscale, un seul serveur (rpi2) avec des services Docker**, sans DMZ, VLAN ni OPNsense (voir [ansible.md](ansible.md#vue-densemble) et [stockage-cloud.md](stockage-cloud.md#décision-retenue-novembre-2026)). Ce document décrit l'architecture segmentée étudiée avant cette décision, à reprendre si un service public ou l'isolation des objets connectés le justifie un jour.
 
 ## Le besoin
 

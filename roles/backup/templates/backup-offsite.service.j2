@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Copie hors site du dépôt Borg de Nextcloud
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{ backup_script_path }}
+Nice=10
+IOSchedulingClass=idle
