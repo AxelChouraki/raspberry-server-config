@@ -56,12 +56,20 @@ cp secrets.example.yml group_vars/all/secrets.yml
 chmod 600 group_vars/all/secrets.yml
 nano group_vars/all/secrets.yml
 
-# 4. Vérifier la connexion (la clé SSH de WSL doit être autorisée sur la Pi)
+# 4. Agent SSH : la passphrase de la clé n'est demandée qu'une fois par
+#    démarrage de WSL, au lieu d'à chaque connexion d'Ansible
+sudo apt install -y keychain
+echo 'eval "$(keychain --eval --quiet id_rsa)"' >> ~/.bashrc
+#    puis fermer et rouvrir le terminal : il demande la passphrase une fois
+
+# 5. Vérifier la connexion (la clé SSH de WSL doit être autorisée sur la Pi)
 ssh sramy@192.168.1.3 exit
 ansible all -m ping
 ```
 
 Une fois `secrets.yml` rempli, **en garder une copie dans le gestionnaire de mots de passe** : il n'existe nulle part ailleurs.
+
+Sans l'agent SSH, Ansible peut échouer avec `Timeout waiting for privilege escalation prompt` : il rouvre parfois une connexion en cours de route, SSH demande alors la passphrase de la clé, et Ansible, qui attend la question de `sudo`, abandonne.
 
 ### À chaque modification
 
@@ -307,12 +315,36 @@ Pour répartir l'espace entre les personnes : quotas par utilisateur dans Nextcl
 
 ### Première configuration d'AIO
 
-1. Ouvrir `https://rpi2.<tailnet>.ts.net:8443` et noter le mot de passe affiché (dans le gestionnaire de mots de passe).
-2. Domaine : saisir `rpi2.<tailnet>.ts.net`.
-3. Conteneurs optionnels : désactiver ce qui n'est pas utile sur une Pi (Talk, Office, recherche plein texte).
-4. Sauvegarde : emplacement `/srv/backup/nextcloud-borg`. **Noter le mot de passe de chiffrement Borg hors de la maison** : sans lui, la sauvegarde est illisible.
-5. Activer la sauvegarde quotidienne à **04:00** (avant la copie hors site de 06:30) et les mises à jour automatiques.
-6. Démarrer, puis se connecter à `https://rpi2.<tailnet>.ts.net`.
+Depuis le PC, **connecté à Tailscale** (l'icône Tailscale de Windows doit indiquer « Connected »). Le tailnet est `mudpuppy-bicolor`, donc les adresses sont `https://rpi2.mudpuppy-bicolor.ts.net:8443` (administration AIO) et `https://rpi2.mudpuppy-bicolor.ts.net` (Nextcloud).
+
+Trois mots de passe sont donnés en route : les ranger au fur et à mesure dans le gestionnaire de mots de passe.
+
+| N° | Mot de passe | Sert à |
+|----|--------------|--------|
+| 1 | Phrase de passe d'AIO | Se connecter à l'administration AIO (port 8443) |
+| 2 | Compte `admin` de Nextcloud | Administrer Nextcloud |
+| 3 | Chiffrement Borg | Lire les sauvegardes : **sans lui, elles sont perdues** |
+
+1. Ouvrir `https://rpi2.<tailnet>.ts.net:8443`. AIO affiche une **phrase de passe** (plusieurs mots, **mot de passe n° 1**) : la ranger, puis cliquer sur le bouton de connexion et la saisir.
+   - Si la page de connexion s'affiche directement sans avoir montré la phrase de passe, la lire sur la Pi :
+     ```bash
+     sudo docker exec nextcloud-aio-mastercontainer grep password /mnt/docker-aio-config/data/configuration.json
+     ```
+   - Juste après la connexion, AIO peut redémarrer pour se mettre à jour : la page affiche alors une **erreur 502**. Attendre une minute et recharger.
+2. Domaine : saisir `rpi2.<tailnet>.ts.net` (sans `https://`), puis valider.
+3. Conteneurs optionnels : cocher **Imaginary** (aperçus des photos, léger) et **Talk**, décocher le reste. Chaque option est un conteneur qui tourne en permanence et occupe de la mémoire même inutilisé. Office et Whiteboard ne sont pas retenus ; Office, en plus, devrait joindre Nextcloud par son adresse Tailscale depuis la Pi, ce qui n'est pas vérifié. La recherche plein texte et l'antivirus sont trop lourds pour une Pi. Pour Talk, la messagerie fonctionne ; les appels audio et vidéo ne sont pas encore testés à travers Tailscale.
+4. Fuseau horaire : `Europe/Paris`.
+5. **Download and start containers** : 10 à 20 minutes au premier lancement. AIO affiche ensuite le **mot de passe du compte `admin`** de Nextcloud (**n° 2**) : le ranger.
+6. Section **Backup and restore** : emplacement `/srv/backup/nextcloud-borg`, valider, puis **Create backup**. AIO affiche le **mot de passe de chiffrement Borg** (**n° 3**) : le ranger dans le gestionnaire de mots de passe. Sans lui, la sauvegarde est illisible.
+7. Section **Daily backup and automatic updates** : heure **04:00** (avant la copie hors site de 06:30), cocher les mises à jour automatiques. Pendant la sauvegarde, Nextcloud est arrêté quelques minutes.
+8. Se connecter à `https://rpi2.<tailnet>.ts.net` avec `admin`, puis créer son compte personnel (menu en haut à droite > Comptes) pour l'usage quotidien.
+
+Si un conteneur reste en erreur dans AIO, sur la Pi :
+
+```bash
+sudo docker ps -a --format "table {{.Names}}\t{{.Status}}"      # état des conteneurs
+sudo docker logs --tail 50 nextcloud-aio-mastercontainer          # messages d'AIO
+```
 
 ## Sauvegarde hors site (Google Drive)
 
