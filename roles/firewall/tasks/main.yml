@@ -10,7 +10,7 @@
   ansible.builtin.copy:
     dest: /etc/systemd/system/nftables.service.d/override.conf
     content: |
-      # {{ ansible_managed }}
+      # Géré par Ansible (rôle firewall) : ne pas modifier à la main.
       [Service]
       ExecStop=
       ExecStop=-/usr/sbin/nft delete table inet {{ firewall_table }}
