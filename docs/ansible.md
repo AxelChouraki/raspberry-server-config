@@ -419,6 +419,12 @@ Restaurer : récupérer le dépôt (`rclone copy gdrive:rpi2-backup/nextcloud-bo
 ## Minecraft
 
 - Les joueurs se connectent à `rpi2.<tailnet>.ts.net:25565`, avec Tailscale installé (partage de la machine, voir plus haut). Ça fonctionne avec Minecraft Java sur PC, pas sur console.
+- **Allumer / éteindre** le serveur, sur la Pi (ou depuis le PC avec `ssh -t sramy@rpi2 sudo docker stop minecraft`) :
+  ```bash
+  sudo docker stop minecraft     # éteindre (libère environ 2 Go de mémoire)
+  sudo docker start minecraft    # rallumer (prêt en une trentaine de secondes)
+  ```
+  Éteint, il le reste après un redémarrage de la Pi et après un déploiement Ansible (qui ne le rallume que si sa configuration a changé). Il ne déclenche pas d'alerte : il est dans `monitoring_services_on_demand`. Pour le retirer complètement (conteneur et publication Tailscale), l'enlever de `services_enabled`.
 - Console du serveur : `docker exec -it minecraft rcon-cli`.
 - Tous les joueurs apparaissent avec l'adresse `127.0.0.1` (ils passent par `tailscale serve`) : bannir par IP ne sert à rien, utiliser la liste blanche (`whitelist add <pseudo>`).
 - Réglages (type de serveur, version, mémoire, `server.properties`) : variables `minecraft_*` dans `roles/minecraft/defaults/main.yml` et `group_vars/all/main.yml` (Paper par défaut).

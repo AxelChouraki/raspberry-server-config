@@ -17,13 +17,23 @@
         owner: root
         group: root
         mode: "0644"
+      register: minecraft_compose_file
 
+    - name: Vérifier si le conteneur existe
+      community.docker.docker_container_info:
+        name: minecraft
+      register: minecraft_container
+
+    # Minecraft s'allume et s'éteint à la main (`docker start` / `docker stop`
+    # minecraft). Un déploiement ne le rallume donc que s'il n'existe pas
+    # encore ou si sa configuration a changé.
     - name: Démarrer Minecraft
       community.docker.docker_compose_v2:
         project_src: "{{ minecraft_dir }}"
         state: present
         pull: missing
         remove_orphans: true
+      when: minecraft_compose_file is changed or not minecraft_container.exists
 
 - name: Arrêter Minecraft (le monde est conservé)
   when: "'minecraft' not in services_enabled"

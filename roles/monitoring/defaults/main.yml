@@ -33,6 +33,11 @@ monitoring_textfile_dir: /var/lib/node_exporter/textfile
 
 # Services dont Prometheus vérifie qu'ils répondent (connexion TCP).
 # Grafana est toujours testé ; les autres seulement s'ils sont activés.
+# Services qu'on allume et éteint à la main (`docker start` / `docker stop`) :
+# pas d'alerte quand ils ne répondent pas.
+monitoring_services_on_demand:
+  - minecraft
+
 monitoring_probe_targets:
   grafana: "127.0.0.1:3000"
   nextcloud: "127.0.0.1:11000"

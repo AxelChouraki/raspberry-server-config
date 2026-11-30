@@ -12,8 +12,14 @@ groups:
         annotations:
           summary: Signal de vie envoyé au témoin externe
 
+      # Les services « à la demande » (Minecraft) s'éteignent à la main : pas
+      # d'alerte pour eux, Grafana montre quand même s'ils répondent.
       - alert: ServiceDown
+{% if monitoring_services_on_demand %}
+        expr: probe_success{service!~"{{ monitoring_services_on_demand | join('|') }}"} == 0
+{% else %}
         expr: probe_success == 0
+{% endif %}
         for: 5m
         labels:
           severity: critical
