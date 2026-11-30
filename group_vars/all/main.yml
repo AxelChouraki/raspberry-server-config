@@ -20,9 +20,10 @@ services_enabled:
 nextcloud_data_size: 80G
 
 minecraft_type: PAPER
-# Mettre la version exacte de ton monde (ex. "1.21.4") : LATEST mettrait à jour
-# un monde existant vers la dernière version, sans retour possible.
-minecraft_version: LATEST
+# Version exacte du monde (sauvegarde paper_1.21.1) : LATEST mettrait à jour
+# le monde vers la dernière version, sans retour possible. Ne monter de
+# version qu'après avoir sauvegardé le dossier du serveur.
+minecraft_version: "1.21.1"
 minecraft_memory: 3G # mémoire Java ; le conteneur est plafonné un peu au-dessus
 
 # --- SSH et pare-feu -------------------------------------------------------

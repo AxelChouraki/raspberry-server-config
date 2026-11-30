@@ -347,6 +347,18 @@ sudo docker ps -a --format "table {{.Names}}\t{{.Status}}"      # état des cont
 sudo docker logs --tail 50 nextcloud-aio-mastercontainer          # messages d'AIO
 ```
 
+### Connecter le client Nextcloud du PC
+
+Le PC doit être connecté à Tailscale : sans lui, le client ne synchronise pas (il reprend tout seul au retour de Tailscale).
+
+Pour remplacer un ancien compte (ancien serveur) dans le client Nextcloud pour Windows :
+
+1. **Sauver ce qui compte** : copier hors du dossier `Nextcloud` (par exemple dans `Bureau\ancien-nextcloud`) les fichiers à garder. Ceux marqués d'un **nuage** dans l'explorateur sont des fichiers virtuels : leur contenu n'est pas sur le PC, il était sur l'ancien serveur. Ne pas copier `.sync_*.db` ni `.nextcloudsync.log` (fichiers internes du client).
+2. Client Nextcloud (icône près de l'horloge) > nom du compte > **Supprimer le compte**. Les fichiers locaux ne sont pas effacés.
+3. **Ajouter un compte** : serveur `https://rpi2.<tailnet>.ts.net`, puis se connecter dans le navigateur avec son **compte personnel** (pas `admin`).
+4. Dossier local : choisir un dossier **vide** (par exemple `C:\Users\<nom>\Nextcloud`, après avoir vidé l'ancien). Cocher **fichiers virtuels** pour ne télécharger un fichier qu'à son ouverture.
+5. Copier les fichiers sauvés à l'étape 1 dans ce dossier : ils partent vers le serveur.
+
 ## Sauvegarde hors site (Google Drive)
 
 Chaque nuit à 06:30, le rôle `backup` copie le dépôt Borg d'AIO vers Google Drive avec rclone. Le dépôt est déjà chiffré par Borg : Google ne voit que des blocs illisibles.
@@ -413,10 +425,38 @@ Restaurer : récupérer le dépôt (`rclone copy gdrive:rpi2-backup/nextcloud-bo
 
 **Reprendre un serveur existant** (dossier zippé) : le conteneur utilise `/srv/minecraft/data` comme dossier du serveur. Le monde, les plugins et `server.properties` qui s'y trouvent sont repris tels quels ; seul le `.jar` de Paper est téléchargé par l'image, qui choisit aussi la bonne version de Java.
 
-1. Mettre `minecraft_version` à la version exacte du monde (ex. `"1.21.4"`), sinon le monde serait mis à jour vers la dernière version, sans retour possible.
-2. Arrêter le service : retirer `minecraft` de `services_enabled` et lancer `--tags services`.
-3. Copier et décompresser l'archive : `sudo unzip serveur.zip -d /srv/minecraft/data` (le contenu du dossier du serveur doit se retrouver directement dans `data/`).
-4. Remettre `minecraft` dans `services_enabled` et relancer `--tags services`.
+1. Dans `group_vars/all/main.yml`, mettre `minecraft_version` à la version exacte du monde (ex. `"1.21.1"`), sinon le monde serait mis à jour vers la dernière version, sans retour possible. Commit, push, et `git pull` dans WSL.
+2. **Sur le PC** (PowerShell), envoyer l'archive dans le dossier personnel de la Pi :
+   ```powershell
+   scp C:\chemin\vers\serveur.zip sramy@rpi2:~/
+   ```
+3. **Sur la Pi**, regarder comment l'archive est rangée :
+   ```bash
+   unzip -l ~/serveur.zip | head -20
+   ```
+   (`sudo apt install -y unzip` s'il manque). Si les fichiers (`world/`, `server.properties`...) sont dans un sous-dossier, en tenir compte à l'étape 5.
+4. **Sur la Pi**, arrêter le serveur et mettre de côté le dossier actuel (le monde créé au premier déploiement) :
+   ```bash
+   cd /srv/minecraft && sudo docker compose stop
+   sudo mv /srv/minecraft/data /srv/minecraft/data.avant-import
+   sudo mkdir /srv/minecraft/data
+   ```
+5. **Sur la Pi**, décompresser et rendre les fichiers au compte du serveur (uid 1000) :
+   ```bash
+   sudo unzip ~/serveur.zip -d /srv/minecraft/data
+   sudo chown -R 1000:1000 /srv/minecraft/data
+   ls /srv/minecraft/data     # doit montrer world/, server.properties... directement
+   ```
+   Si l'archive avait un sous-dossier, déplacer son contenu dans `data/` (`sudo mv /srv/minecraft/data/<sous-dossier>/* /srv/minecraft/data/`).
+6. **Depuis WSL**, appliquer la version et redémarrer le serveur :
+   ```bash
+   ansible-playbook site.yml --tags minecraft
+   ```
+7. **Sur la Pi**, suivre le démarrage (`Done` = prêt, Ctrl+C pour quitter) :
+   ```bash
+   sudo docker logs -f minecraft
+   ```
+   Se connecter en jeu. Si tout va bien, supprimer `/srv/minecraft/data.avant-import` et `~/serveur.zip`.
 
 Sauvegarder reste identique : zipper `/srv/minecraft/data`, de préférence serveur arrêté.
 
