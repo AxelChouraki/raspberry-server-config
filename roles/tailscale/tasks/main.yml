@@ -76,3 +76,65 @@
       sur le serveur, ouvrir le lien affiché, puis relancer site.yml.
       Les services ne seront pas publiés sur Tailscale d'ici là.
   when: not tailscale_running
+
+# Voir tailscale_container_proxy_port dans defaults/main.yml.
+- name: Relayer les conteneurs vers les services publiés sur Tailscale
+  when: tailscale_running
+  block:
+    - name: Lire l'adresse Tailscale de la machine
+      ansible.builtin.command: tailscale ip -4
+      register: tailscale_ip4
+      changed_when: false
+      check_mode: false
+
+    - name: Déployer le relais (socket et service systemd)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        content: "{{ item.content }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - name: tailscale-container-proxy.socket
+          content: |
+            # Géré par Ansible (rôle tailscale).
+            [Unit]
+            Description=Relais des conteneurs vers tailscale serve (écoute)
+
+            [Socket]
+            ListenStream={{ tailscale_container_proxy_port }}
+
+            [Install]
+            WantedBy=sockets.target
+        - name: tailscale-container-proxy.service
+          content: |
+            # Géré par Ansible (rôle tailscale).
+            [Unit]
+            Description=Relais des conteneurs vers tailscale serve
+            Requires=tailscale-container-proxy.socket
+            After=tailscale-container-proxy.socket tailscaled.service
+
+            [Service]
+            ExecStart=/usr/lib/systemd/systemd-socket-proxyd {{ tailscale_ip4.stdout_lines[0] }}:443
+            DynamicUser=true
+            PrivateTmp=true
+            ProtectSystem=strict
+            ProtectHome=true
+      loop_control:
+        label: "{{ item.name }}"
+      register: tailscale_proxy_units
+
+    - name: Recharger systemd et arrêter l'ancien relais
+      ansible.builtin.systemd:
+        name: tailscale-container-proxy.service
+        state: stopped
+        daemon_reload: true
+      when: tailscale_proxy_units is changed
+      ignore_errors: "{{ ansible_check_mode }}" # unités absentes en simulation
+
+    - name: Activer l'écoute du relais
+      ansible.builtin.systemd:
+        name: tailscale-container-proxy.socket
+        enabled: true
+        state: started
+      ignore_errors: "{{ ansible_check_mode }}"

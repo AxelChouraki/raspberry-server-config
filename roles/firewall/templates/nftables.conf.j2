@@ -58,13 +58,10 @@ table inet {{ firewall_table }} {
         # les règles d'accès (ACL) de Tailscale, pas ici.
         iifname "{{ firewall_tailscale_interface }}" accept
 
-        # Conteneurs Docker vers l'adresse Tailscale de la machine : Nextcloud
-        # (et Talk) contactent leur propre adresse rpi2.<tailnet>.ts.net.
-        # Ils n'atteignent ainsi que ce qui est déjà publié sur Tailscale.
-        iifname "docker0" ip daddr 100.64.0.0/10 accept
-        iifname "br-*" ip daddr 100.64.0.0/10 accept
-        iifname "docker0" ip6 daddr fd7a:115c:a1e0::/48 accept
-        iifname "br-*" ip6 daddr fd7a:115c:a1e0::/48 accept
+        # Conteneurs Docker vers le relais de `tailscale serve` (voir la
+        # chaîne prerouting plus bas).
+        iifname "docker0" tcp dport {{ tailscale_container_proxy_port }} accept
+        iifname "br-*" tcp dport {{ tailscale_container_proxy_port }} accept
 
         # SSH : porte de secours si Tailscale ne répond plus.
 {% if not firewall_ssh_sources %}
@@ -76,6 +73,17 @@ table inet {{ firewall_table }} {
 {% if ssh6 %}
         ip6 saddr { {{ ssh6 | join(', ') }} } tcp dport {{ ssh_port }} accept
 {% endif %}
+    }
+
+    # Nextcloud et Talk contactent leur propre adresse rpi2.<tailnet>.ts.net
+    # depuis leur conteneur. `tailscale serve` n'accepte que ce qui arrive par
+    # tailscale0 : on redirige ces connexions vers un relais local (rôle
+    # tailscale), qui les transmet à tailscaled depuis la machine elle-même.
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+
+        iifname "docker0" ip daddr 100.64.0.0/10 fib daddr type local tcp dport 443 redirect to :{{ tailscale_container_proxy_port }}
+        iifname "br-*" ip daddr 100.64.0.0/10 fib daddr type local tcp dport 443 redirect to :{{ tailscale_container_proxy_port }}
     }
 
     # Trafic qui traverse la machine, c'est-à-dire vers et depuis les

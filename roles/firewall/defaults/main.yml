@@ -9,6 +9,10 @@ firewall_ssh_sources: []
 # Nom de notre table nftables. Le rôle ne touche à aucune autre table.
 firewall_table: host_firewall
 
+# Port du relais des conteneurs vers `tailscale serve` (même valeur que dans
+# le rôle tailscale).
+tailscale_container_proxy_port: 8444
+
 # Interface de Tailscale : tout ce qui en arrive est accepté.
 firewall_tailscale_interface: tailscale0
 

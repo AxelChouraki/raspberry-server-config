@@ -8,3 +8,11 @@ tailscale_hostname: "{{ inventory_hostname }}"
 
 # Options supplémentaires passées à `tailscale up`.
 tailscale_up_extra_args: []
+
+# Relais pour les conteneurs Docker. `tailscale serve` n'accepte que les
+# connexions arrivant par l'interface tailscale0 ; un conteneur qui contacte
+# rpi2.<tailnet>.ts.net (Nextcloud et Talk le font) arrive par son interface
+# Docker et serait refusé. Le pare-feu redirige ces connexions (port 443) vers
+# ce port local, où un relais systemd les transmet à tailscaled comme si elles
+# venaient de la machine elle-même. Même valeur que dans le rôle firewall.
+tailscale_container_proxy_port: 8444
