@@ -94,6 +94,10 @@ table inet {{ firewall_table }} {
 
         ct state established,related accept
         oif lo accept
+        # Réponses du serveur SSH. Indispensable au tout premier chargement :
+        # une session SSH ouverte avant que le suivi des connexions ne soit
+        # actif (celle d'Ansible) serait vue comme « nouvelle » et coupée.
+        tcp sport {{ ssh_port }} accept
 {{ lan_exceptions() }}        # Tailscale en direct avec les machines du tailnet présentes sur le LAN.
         udp sport {{ firewall_tailscale_port }} accept
 {{ lan_block() }}    }
