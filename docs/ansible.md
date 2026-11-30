@@ -173,11 +173,13 @@ De plus, l'ancienne configuration commençait par `flush ruleset`, qui efface **
 
 ### Ce que fait le rôle `firewall`
 
-Trois protections qui se recouvrent :
+Quatre protections qui se recouvrent :
 
 1. **Notre propre table nftables** (`inet host_firewall`), remplacée de façon atomique à chaque déploiement, sans toucher aux tables de Docker et de Tailscale. Avec nftables, un paquet doit être accepté par toutes les tables qui le voient : un refus dans la nôtre est définitif, même si Docker l'accepte dans la sienne.
    - **input** (vers la machine) : tout refusé, sauf connexions établies, boucle locale, ICMP, **interface Tailscale**, et **SSH depuis le LAN** (porte de secours).
-   - **forward** (vers les conteneurs) : toute nouvelle connexion venant de `eth0` ou `wlan0` est refusée. Même un conteneur publié par erreur sur toutes les interfaces reste injoignable.
+   - **forward** (trafic qui traverse la machine, vers et depuis les conteneurs) : toute nouvelle connexion venant de `eth0` ou `wlan0` est refusée. Même un conteneur publié par erreur sur toutes les interfaces reste injoignable. Le reste est accepté : les conteneurs doivent pouvoir sortir vers Internet (mises à jour, téléchargements). Les accès aux services, eux, ne passent pas par cette chaîne : `tailscale serve` les contacte sur `127.0.0.1`, depuis la machine elle-même.
+   - **output** et **forward** (vers le LAN) : ni le serveur ni ses conteneurs ne peuvent **ouvrir** de connexion vers le LAN, en IPv4 comme en IPv6. Un conteneur compromis ne peut donc pas rebondir vers le PC ou rpi1. Les réponses aux connexions venues du LAN (SSH, Ansible) passent toujours. Les réseaux du LAN sont **détectés à chaque déploiement** dans la table de routage (`192.168.1.0/24`, le préfixe IPv6 donné par la Freebox, `fe80::/64`) : rien à renseigner. Exceptions : les serveurs DNS et le DHCP de la Freebox, l'ICMPv6 (indispensable à IPv6), et Tailscale, qui parle en direct aux machines du tailnet présentes sur le LAN (UDP, port source 41641).
+4. **mDNS désactivé** : Avahi (les noms en `.local`) est arrêté par le rôle `common`. Il annonçait la machine sur le LAN sans servir à rien ici : les noms viennent de Tailscale.
 2. **Docker publie sur `127.0.0.1` par défaut** (`"ip": "127.0.0.1"` dans `/etc/docker/daemon.json`), et chaque service le précise explicitement.
 3. **`systemctl stop nftables`** ne supprime plus que notre table (surcharge systemd), au lieu de tout effacer.
 
@@ -192,6 +194,17 @@ nmap -p- 192.168.1.3
 ```
 
 Seul le port **22** (SSH) doit apparaître ouvert. Tout autre port signale un problème.
+
+Puis, sur la Pi, vérifier que le LAN est fermé en sortie mais qu'Internet répond :
+
+```bash
+curl -m 5 http://192.168.1.254     # doit échouer (« Connection refused »)
+curl -sI https://debian.org | head -1   # doit répondre
+```
+
+### Si un service doit contacter le LAN
+
+Par exemple une sauvegarde vers rpi1 : le plus simple est de passer par Tailscale (adresse `rpi1` ou `100.x.y.z`), qui n'est pas bloqué. En dernier recours, `firewall_lan_block: false` lève tout le blocage.
 
 ## Tailscale
 
@@ -348,6 +361,8 @@ Chaque rôle documente ses variables dans `roles/<rôle>/defaults/main.yml`. Ce 
 | `ssh_port` | Port de sshd |
 | `firewall_ssh_sources` | Réseaux autorisés en SSH direct (hors Tailscale) |
 | `firewall_external_interfaces` | Interfaces physiques, d'où aucune connexion ne peut atteindre les conteneurs |
+| `firewall_lan_block` | Interdire au serveur d'ouvrir des connexions vers le LAN (réseaux détectés automatiquement) |
+| `firewall_lan_blocked` | Réseaux à bloquer en plus de ceux détectés |
 | `backup_offsite_enabled`, `backup_rclone_remote`, `backup_rclone_path` | Sauvegarde hors site |
 | `ssh_authorized_keys` | Clés publiques autorisées à se connecter en SSH |
 

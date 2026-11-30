@@ -9,6 +9,35 @@
 # voient : un `drop` ici est définitif, même si Docker l'accepte dans la sienne.
 {% set ssh4 = firewall_ssh_sources | reject('search', ':') | list %}
 {% set ssh6 = firewall_ssh_sources | select('search', ':') | list %}
+{% set lan = (firewall_lan_networks | default([])) if firewall_lan_block else [] %}
+{% set lan4 = lan | reject('search', ':') | list %}
+{% set lan6 = lan | select('search', ':') | list %}
+{% set dns = ansible_facts.dns.nameservers | default([]) | map('regex_replace', '%.*$', '') | list %}
+{% set dns4 = dns | reject('search', ':') | list %}
+{% set dns6 = dns | select('search', ':') | list %}
+{% set gw4 = ansible_facts.default_ipv4.gateway | default('') %}
+{% macro lan_exceptions() %}
+        # Serveurs DNS et passerelle (DHCP) : seules exceptions sur le LAN.
+{% if dns4 %}
+        ip daddr { {{ dns4 | join(', ') }} } meta l4proto { tcp, udp } th dport 53 accept
+{% endif %}
+{% if dns6 %}
+        ip6 daddr { {{ dns6 | join(', ') }} } meta l4proto { tcp, udp } th dport 53 accept
+{% endif %}
+{% if gw4 %}
+        ip daddr {{ gw4 }} udp dport 67 accept
+{% endif %}
+        # Indispensable à IPv6 (découverte des voisins, routeur).
+        meta l4proto ipv6-icmp accept
+{% endmacro %}
+{% macro lan_block() %}
+{% if lan4 %}
+        ip daddr { {{ lan4 | join(', ') }} } ct state new reject
+{% endif %}
+{% if lan6 %}
+        ip6 daddr { {{ lan6 | join(', ') }} } ct state new reject
+{% endif %}
+{% endmacro %}
 
 table inet {{ firewall_table }}
 delete table inet {{ firewall_table }}
@@ -41,15 +70,32 @@ table inet {{ firewall_table }} {
 {% endif %}
     }
 
-    # Trafic qui traverse la machine, c'est-à-dire vers les conteneurs Docker.
-    # Docker y ouvre ses propres règles pour les ports publiés : cette chaîne
-    # passe avant les siennes et refuse toute nouvelle connexion venant du
-    # réseau physique. Un conteneur publié par erreur sur 0.0.0.0 reste donc
-    # injoignable depuis le LAN. Les conteneurs, eux, sortent librement.
+    # Trafic qui traverse la machine, c'est-à-dire vers et depuis les
+    # conteneurs Docker. Docker y ouvre ses propres règles pour les ports
+    # publiés : cette chaîne passe avant les siennes et refuse toute nouvelle
+    # connexion venant du réseau physique. Un conteneur publié par erreur sur
+    # 0.0.0.0 reste donc injoignable depuis le LAN. Les conteneurs sortent
+    # vers Internet, mais pas vers le LAN.
     chain forward {
         type filter hook forward priority filter - 10; policy accept;
 
         ct state established,related accept
         iifname { {{ firewall_external_interfaces | map('to_json') | join(', ') }} } ct state new drop
+{% if lan %}
+{{ lan_exceptions() }}{{ lan_block() }}{% endif %}
     }
+{% if lan %}
+
+    # Trafic émis par la machine elle-même : vers Internet oui, vers le LAN
+    # non (sauf exceptions). Les réponses aux connexions venues du LAN
+    # (SSH, Ansible) sont des connexions établies : elles passent.
+    chain output {
+        type filter hook output priority filter; policy accept;
+
+        ct state established,related accept
+        oif lo accept
+{{ lan_exceptions() }}        # Tailscale en direct avec les machines du tailnet présentes sur le LAN.
+        udp sport {{ firewall_tailscale_port }} accept
+{{ lan_block() }}    }
+{% endif %}
 }

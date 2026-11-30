@@ -41,7 +41,7 @@ La Freebox plafonne à 1 Gb/s descendant et 900 Mb/s montant : inutile de dimens
 
 ## Ports de rpi2
 
-Aucune redirection de port sur la Freebox. Depuis le LAN, seul le SSH répond ; tout le reste est sur Tailscale.
+Aucune redirection de port sur la Freebox. Depuis le LAN, seul le SSH répond ; tout le reste est sur Tailscale. Dans l'autre sens, rpi2 ne peut ouvrir aucune connexion vers le LAN, en IPv4 comme en IPv6 (sauf DNS et DHCP vers la Freebox, et Tailscale) : voir [ansible.md](ansible.md#ce-que-fait-le-rôle-firewall).
 
 | Port | Service | Joignable depuis |
 |------|---------|------------------|

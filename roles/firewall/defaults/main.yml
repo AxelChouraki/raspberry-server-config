@@ -17,3 +17,19 @@ firewall_tailscale_interface: tailscale0
 firewall_external_interfaces:
   - eth0
   - wlan0
+
+# Interdire au serveur et à ses conteneurs d'ouvrir des connexions vers le
+# réseau local (les réponses aux connexions venues du LAN, SSH par exemple,
+# passent toujours). Les réseaux locaux sont détectés automatiquement, en
+# IPv4 et en IPv6, depuis les routes des interfaces physiques.
+firewall_lan_block: true
+
+# Réseaux à bloquer en plus de ceux détectés (IPv4 ou IPv6).
+firewall_lan_blocked: []
+
+# Exceptions au blocage, déduites des informations de la machine :
+# - les serveurs DNS (port 53) et la passerelle pour le DHCP (port 67) ;
+# - l'ICMPv6, indispensable à IPv6 (découverte des voisins) ;
+# - Tailscale, qui parle en direct (UDP) aux autres machines du tailnet
+#   présentes sur le LAN ; sans cela, il passerait par un relais lent.
+firewall_tailscale_port: 41641

@@ -6,6 +6,14 @@
 
 # Par défaut, `systemctl stop nftables` lance `nft flush ruleset`, ce qui
 # effacerait aussi les règles de Docker et de Tailscale.
+- name: Créer le dossier de surcharge du service nftables
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Limiter l'arrêt de nftables à notre table
   ansible.builtin.copy:
     dest: /etc/systemd/system/nftables.service.d/override.conf
@@ -23,6 +31,31 @@
   ansible.builtin.systemd:
     daemon_reload: true
   when: firewall_unit_override is changed
+
+# Réseaux locaux à bloquer en sortie, lus dans la table de routage : les
+# routes directes (sans « via » une passerelle) des interfaces physiques,
+# soit 192.168.1.0/24, le préfixe IPv6 donné par la box et fe80::/64.
+# Rien à écrire à la main ; un changement de préfixe est repris au
+# déploiement suivant.
+- name: Lire les réseaux locaux des interfaces physiques
+  ansible.builtin.command: "ip -{{ item.0 }} route show dev {{ item.1 }}"
+  loop: "{{ ['4', '6'] | product(firewall_external_interfaces) | list }}"
+  register: firewall_lan_routes
+  changed_when: false
+  failed_when: false # interface absente (wlan0 inutilisé) : rien à bloquer
+  check_mode: false
+  when: firewall_lan_block
+
+- name: Retenir les réseaux locaux à bloquer
+  ansible.builtin.set_fact:
+    firewall_lan_networks: >-
+      {{ ((firewall_lan_routes.results | default([])
+           | selectattr('stdout_lines', 'defined')
+           | map(attribute='stdout_lines') | flatten
+           | reject('search', ' via ')
+           | map('split') | map('first')
+           | select('search', '/') | list)
+          + firewall_lan_blocked) | unique }}
 
 - name: Déployer la configuration nftables
   ansible.builtin.template:

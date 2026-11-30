@@ -10,3 +10,7 @@ common_full_upgrade: true
 # (unattended-upgrades).
 common_unattended_upgrades: true
 
+# Désactiver Avahi (mDNS, les noms en `.local`) : inutile ici, les noms
+# viennent de Tailscale (MagicDNS), et il annonce la machine sur le LAN.
+common_disable_avahi: true
+

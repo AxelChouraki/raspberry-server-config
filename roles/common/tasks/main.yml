@@ -28,6 +28,23 @@
         group: root
         mode: "0644"
 
+- name: Désactiver Avahi (mDNS)
+  when: common_disable_avahi
+  block:
+    - name: Lister les services
+      ansible.builtin.service_facts:
+
+    - name: Arrêter et masquer Avahi
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - avahi-daemon.socket
+        - avahi-daemon.service
+      when: "'avahi-daemon.service' in ansible_facts.services"
+
 - name: Vérifier si un redémarrage est demandé par les mises à jour
   ansible.builtin.stat:
     path: /var/run/reboot-required
