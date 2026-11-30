@@ -184,7 +184,7 @@ De plus, l'ancienne configuration commençait par `flush ruleset`, qui efface **
 Quatre protections qui se recouvrent :
 
 1. **Notre propre table nftables** (`inet host_firewall`), remplacée de façon atomique à chaque déploiement, sans toucher aux tables de Docker et de Tailscale. Avec nftables, un paquet doit être accepté par toutes les tables qui le voient : un refus dans la nôtre est définitif, même si Docker l'accepte dans la sienne.
-   - **input** (vers la machine) : tout refusé, sauf connexions établies, boucle locale, ICMP, **interface Tailscale**, et **SSH depuis le LAN** (porte de secours).
+   - **input** (vers la machine) : tout refusé, sauf connexions établies, boucle locale, ICMP, **interface Tailscale**, **SSH depuis le LAN** (porte de secours), et les **conteneurs vers l'adresse Tailscale de la Pi** : Nextcloud et Talk contactent leur propre adresse `rpi2.<tailnet>.ts.net` (sans cette règle, la création d'une conversation Talk échoue).
    - **forward** (trafic qui traverse la machine, vers et depuis les conteneurs) : toute nouvelle connexion venant de `eth0` ou `wlan0` est refusée. Même un conteneur publié par erreur sur toutes les interfaces reste injoignable. Le reste est accepté : les conteneurs doivent pouvoir sortir vers Internet (mises à jour, téléchargements). Les accès aux services, eux, ne passent pas par cette chaîne : `tailscale serve` les contacte sur `127.0.0.1`, depuis la machine elle-même.
    - **output** et **forward** (vers le LAN) : ni le serveur ni ses conteneurs ne peuvent **ouvrir** de connexion vers le LAN, en IPv4 comme en IPv6. Un conteneur compromis ne peut donc pas rebondir vers le PC ou rpi1. Les réponses aux connexions venues du LAN (SSH, Ansible) passent toujours. Les réseaux du LAN sont **détectés à chaque déploiement** dans la table de routage (`192.168.1.0/24`, le préfixe IPv6 donné par la Freebox, `fe80::/64`) : rien à renseigner. Exceptions : les serveurs DNS et le DHCP de la Freebox, l'ICMPv6 (indispensable à IPv6), et Tailscale, qui parle en direct aux machines du tailnet présentes sur le LAN (UDP, port source 41641).
 4. **mDNS désactivé** : Avahi (les noms en `.local`) est arrêté par le rôle `common`. Il annonçait la machine sur le LAN sans servir à rien ici : les noms viennent de Tailscale.
@@ -350,16 +350,54 @@ sudo docker logs --tail 50 nextcloud-aio-mastercontainer          # messages d'A
 
 Chaque nuit à 06:30, le rôle `backup` copie le dépôt Borg d'AIO vers Google Drive avec rclone. Le dépôt est déjà chiffré par Borg : Google ne voit que des blocs illisibles.
 
-Configuration de rclone, une seule fois, sur le serveur :
+Configuration de rclone, une seule fois. Il faut deux terminaux : un sur la Pi, un PowerShell sur le PC (la Pi n'a pas de navigateur pour se connecter à Google).
 
-```bash
-sudo rclone config
-```
+1. **Sur le PC** (PowerShell), installer rclone, puis fermer et rouvrir PowerShell :
 
-1. `n` (nouveau remote), nom **`gdrive`**, type **Google Drive**.
-2. Laisser client_id et client_secret vides, scope **`drive`**.
-3. « Use web browser to automatically authenticate? » : **`n`** (le serveur n'a pas de navigateur). rclone affiche une commande `rclone authorize "drive" "..."` : la lancer sur le PC (rclone installé), valider dans le navigateur, et recopier le jeton obtenu dans le terminal du serveur.
-4. Lancer une première copie : `sudo /usr/local/sbin/backup-offsite`.
+   ```powershell
+   winget install Rclone.Rclone
+   ```
+
+2. **Sur la Pi**, lancer la configuration (avec `sudo` : la sauvegarde tourne en root, la configuration va dans `/root/.config/rclone/`) :
+
+   ```bash
+   sudo rclone config
+   ```
+
+   Répondre aux questions dans l'ordre :
+
+   | Question | Réponse |
+   |----------|---------|
+   | `n/s/q>` | `n` (nouveau remote) |
+   | `name>` | `gdrive` |
+   | `Storage>` | `drive` (Google Drive) |
+   | `client_id>` et `client_secret>` | Entrée (vide) |
+   | `scope>` | `drive.file` : rclone ne voit que les fichiers qu'il a créés, pas le reste du Drive |
+   | `service_account_file>` | Entrée (vide) |
+   | `Edit advanced config?` | `n` |
+   | `Use web browser to automatically authenticate?` | `n` |
+
+   rclone affiche alors une commande `rclone authorize "drive" "..."`.
+
+3. **Sur le PC**, copier cette commande en entier dans PowerShell et la lancer. Le navigateur s'ouvre : choisir son compte Google et autoriser. PowerShell affiche un long jeton entre deux lignes `--->` et `<---` : le copier.
+
+4. **Sur la Pi**, coller le jeton à la question `config_token>`, puis :
+
+   | Question | Réponse |
+   |----------|---------|
+   | `Configure this as a Shared Drive?` | `n` |
+   | `Keep this "gdrive" remote?` | `y` |
+   | `n/s/q>` | `q` (quitter) |
+
+5. **Sur la Pi**, vérifier l'accès, puis lancer une première copie :
+
+   ```bash
+   sudo rclone lsd gdrive:                        # ne doit pas afficher d'erreur
+   sudo systemctl start backup-offsite.service    # première copie (attend la fin)
+   sudo journalctl -u backup-offsite.service -n 20
+   ```
+
+   La copie arrive dans le dossier `rpi2-backup/nextcloud-borg` du Google Drive. Le contrôle « rpi2 sauvegarde » de healthchecks.io passe au vert.
 
 Limites assumées (voir [stockage-cloud.md](stockage-cloud.md#décision-retenue-novembre-2026)) : 100 Go au total, pas de protection contre l'effacement au-delà de la corbeille de 30 jours, dépendance au compte Google. Le jour où ça ne suffit plus, une Storage Box Hetzner accepte directement la sauvegarde distante d'AIO.
 

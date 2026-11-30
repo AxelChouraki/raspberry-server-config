@@ -58,6 +58,14 @@ table inet {{ firewall_table }} {
         # les règles d'accès (ACL) de Tailscale, pas ici.
         iifname "{{ firewall_tailscale_interface }}" accept
 
+        # Conteneurs Docker vers l'adresse Tailscale de la machine : Nextcloud
+        # (et Talk) contactent leur propre adresse rpi2.<tailnet>.ts.net.
+        # Ils n'atteignent ainsi que ce qui est déjà publié sur Tailscale.
+        iifname "docker0" ip daddr 100.64.0.0/10 accept
+        iifname "br-*" ip daddr 100.64.0.0/10 accept
+        iifname "docker0" ip6 daddr fd7a:115c:a1e0::/48 accept
+        iifname "br-*" ip6 daddr fd7a:115c:a1e0::/48 accept
+
         # SSH : porte de secours si Tailscale ne répond plus.
 {% if not firewall_ssh_sources %}
         tcp dport {{ ssh_port }} accept
