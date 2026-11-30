@@ -6,7 +6,7 @@
 Internet ── Freebox ── LAN 192.168.1.0/24 ── rpi2
                                               ├─ pare-feu : tout fermé sauf
                                               │    · Tailscale (interface tailscale0)
-                                              │    · SSH 2002 depuis le LAN (secours)
+                                              │    · SSH 22 depuis le LAN (secours)  
                                               ├─ Tailscale ── tailscale serve ──┐
                                               └─ Docker (tout sur 127.0.0.1) ◀──┘
                                                    monitoring · minecraft · nextcloud
@@ -18,73 +18,127 @@ Internet ── Freebox ── LAN 192.168.1.0/24 ── rpi2
 
 ## Poste de contrôle : travailler directement dans WSL
 
-Ansible ne tourne pas nativement sous Windows. **Cloner le dépôt dans le système de fichiers de WSL** et travailler dedans :
-
-```bash
-git clone https://github.com/AxelChouraki/raspberry-server-config.git ~/raspberry-server-config
-```
+Ansible ne tourne pas sous Windows : il lui faut un poste Linux, ici WSL. Le dépôt est **cloné dans le système de fichiers de WSL**, jamais lancé depuis `/mnt/c` :
 
 - Ansible **ignore** un `ansible.cfg` situé dans un dossier accessible en écriture à tous, ce qui est le cas de tout ce qui se trouve sous `/mnt/c`.
-- Les permissions Unix (clés SSH, mot de passe du vault) sont respectées, et les accès disque sont plus rapides.
-- OneDrive synchronise mal un dossier `.git`.
+- Les permissions Unix (clés SSH, fichier de secrets) y sont respectées, et les accès disque sont plus rapides.
 
-Pour éditer : VS Code avec l'extension WSL (`code .` depuis le terminal WSL). Le dossier reste visible depuis Windows via `\\wsl$\Ubuntu\home\<user>\raspberry-server-config`.
+### Les deux copies du dépôt, et comment elles se parlent
+
+```
+Windows (OneDrive)  ── git push ──▶  GitHub  ── git pull ──▶  WSL (~/raspberry-server-config)
+on y modifie le dépôt                                          on y lance Ansible
+                                                               + secrets.yml (jamais dans git)
+```
+
+On peut aussi tout modifier directement dans WSL (VS Code avec l'extension WSL, `code .`) : il n'y a alors plus besoin de la copie Windows.
+
+### Installation du poste, une seule fois
+
+Dans un terminal WSL (Ubuntu) :
 
 ```bash
-sudo apt update && sudo apt install pipx
+# 1. Outils
+sudo apt update
+sudo apt install -y git pipx
+pipx ensurepath                      # puis fermer et rouvrir le terminal
 pipx install --include-deps ansible
+
+# 2. Le dépôt
+cd ~
+git clone https://github.com/AxelChouraki/raspberry-server-config.git
+cd ~/raspberry-server-config
 ansible-galaxy collection install -r requirements.yml
+
+# 3. Les secrets (absents de git) : créer le fichier depuis le modèle,
+#    puis remplacer les valeurs d'exemple (voir « Secrets » plus bas)
+cp secrets.example.yml group_vars/all/secrets.yml
+chmod 600 group_vars/all/secrets.yml
+nano group_vars/all/secrets.yml
+
+# 4. Vérifier la connexion (la clé SSH de WSL doit être autorisée sur la Pi)
+ssh sramy@192.168.1.3 exit
+ansible all -m ping
 ```
+
+Une fois `secrets.yml` rempli, **en garder une copie dans le gestionnaire de mots de passe** : il n'existe nulle part ailleurs.
+
+### À chaque modification
+
+```bash
+# Côté Windows, après avoir modifié le dépôt : commit et push (ou via Claude Code)
+# Côté WSL :
+cd ~/raspberry-server-config
+git pull
+ansible-playbook site.yml --check --diff   # voir ce qui va changer
+ansible-playbook site.yml                  # appliquer
+```
+
+`git pull` ne touche jamais à `secrets.yml` : il est ignoré par git.
 
 ## Secrets
 
-Les secrets vivent dans `group_vars/all/vault.yml`, chiffré avec `ansible-vault` et **ignoré par git** : en garder une copie ailleurs (gestionnaire de mots de passe).
+Les secrets vivent dans `group_vars/all/secrets.yml`, **non chiffré** mais **ignoré par git** : il ne quitte jamais WSL (sauf la copie de sauvegarde dans le gestionnaire de mots de passe). Pas de chiffrement avec `ansible-vault` : ces secrets ont peu de valeur (un webhook Discord, des URL de ping), et un mot de passe de plus à chaque lancement n'apporterait rien.
 
 ```bash
-cp vault.example.yml group_vars/all/vault.yml
-nano group_vars/all/vault.yml                    # renseigner les vraies valeurs
-ansible-vault encrypt group_vars/all/vault.yml
-ansible-vault edit group_vars/all/vault.yml      # pour modifier ensuite
+cp secrets.example.yml group_vars/all/secrets.yml
+chmod 600 group_vars/all/secrets.yml             # lisible par toi seul
+nano group_vars/all/secrets.yml                  # renseigner les vraies valeurs (et pour modifier ensuite)
 ```
 
-| Secret | Obligatoire | Usage |
-|--------|-------------|-------|
-| `vault_discord_webhook_url` | Oui | Alertes et rapports Logwatch |
-| `vault_grafana_admin_password` | Oui | Compte `admin` de Grafana |
-| `vault_user_passwords` | Oui | Hash des mots de passe (`mkpasswd --method=sha-512`, paquet `whois`) |
-| `vault_tailscale_authkey` | Non | Connexion automatique à Tailscale ; sinon `sudo tailscale up` à la main |
-| `vault_healthchecks_watchdog_url` | Non | Témoin externe du monitoring |
-| `vault_healthchecks_backup_url` | Non | Témoin externe de la sauvegarde |
+| Secret | Obligatoire | Usage | Où le trouver |
+|--------|-------------|-------|---------------|
+| `discord_webhook_url` | Oui | Alertes du monitoring | Discord > paramètres du salon > Intégrations > Webhooks > copier l'URL (ou en créer un) |
+| `healthchecks_watchdog_url` | Non | Témoin externe du monitoring | healthchecks.io, page du contrôle « rpi2 monitoring » |
+| `backup_healthchecks_url` | Non | Témoin externe de la sauvegarde | healthchecks.io, page du contrôle « rpi2 sauvegarde » |
+| `tailscale_authkey` | Non | Connexion automatique à Tailscale ; sinon `sudo tailscale up` à la main | Console Tailscale > Settings > Keys |
 
-Pour ne pas retaper le mot de passe du vault : le mettre dans `.vault_pass` (ignoré par git, `chmod 600`) et lancer avec `--vault-password-file .vault_pass`.
+Ce qui n'est **pas** dans `secrets.yml` :
+
+- **Le mot de passe de `sramy`** : choisi dans Raspberry Pi Imager à l'installation. Il sert pour `sudo` (Ansible le demande à chaque lancement : « BECOME password ») et pour une connexion locale avec écran et clavier. SSH, lui, n'accepte que la clé.
+- **La passphrase de ta clé SSH** : elle protège la clé privée sur ton PC et n'est jamais envoyée au serveur.
+- **Le mot de passe de Grafana** : au premier accès, `admin` / `admin`, et Grafana impose d'en choisir un nouveau.
 
 ## Lancer
 
 ```bash
 ansible all -m ping                                        # test de connexion
-ansible-playbook site.yml --ask-vault-pass                 # tout
-ansible-playbook site.yml --ask-vault-pass --check --diff  # simulation
-ansible-playbook site.yml --ask-vault-pass --tags services # seulement les services Docker
-ansible-playbook site.yml --ask-vault-pass --tags firewall
+ansible-playbook site.yml                 # tout
+ansible-playbook site.yml --check --diff  # simulation
+ansible-playbook site.yml --tags services # seulement les services Docker
+ansible-playbook site.yml --tags firewall
 ```
 
 Le mot de passe sudo est demandé à chaque lancement (`become_ask_pass` dans `ansible.cfg`).
 
-Tags : `common`, `users`, `hardening`, `ssh`, `firewall`, `tailscale`, `docker`, `legacy_cleanup`, `logwatch`, `services`, `monitoring`, `minecraft`, `nextcloud`, `backup`.
+Tags : `common`, `ssh`, `firewall`, `tailscale`, `docker`, `services`, `monitoring`, `minecraft`, `nextcloud`, `backup`.
 
 ### Premier déploiement sur une machine vierge
 
-Sur une Raspberry Pi tout juste flashée (voir [installation-manuelle.md](installation-manuelle.md)), SSH écoute encore sur le port 22 et accepte les mots de passe :
+Après l'[installation à neuf](installation-manuelle.md#installer-rpi2-à-neuf) et la première connexion SSH (qui enregistre l'empreinte de la Pi), depuis WSL, dans le dépôt :
 
 ```bash
-ssh sramy@192.168.1.46        # une fois, pour enregistrer l'empreinte de l'hôte
-ansible-playbook site.yml --ask-vault-pass --tags common,users,hardening,ssh,firewall -e ansible_port=22 --ask-pass
-ansible-playbook site.yml --ask-vault-pass
+ansible-playbook site.yml --check --diff   # simulation
+ansible-playbook site.yml                  # pour de vrai
 ```
 
-La première commande s'arrête au socle : le rôle `ssh` bascule sur le port 2002 et coupe l'authentification par mot de passe. La seconde, comme tous les lancements suivants, passe par le port 2002 et la clé SSH. `--ask-pass` nécessite le paquet `sshpass`.
+Ansible demande le « **BECOME password** » : le mot de passe de `sramy` choisi dans Imager (pour `sudo`).
 
-Ensuite, faire les [étapes manuelles](#étapes-manuelles-une-seule-fois).
+En simulation, Docker et Tailscale ne sont pas encore installés : les étapes qui en dépendent peuvent échouer, c'est normal. Regarder surtout le pare-feu et SSH.
+
+Le déploiement met aussi tout le système à jour. Redémarrer la Pi ensuite : `ssh sramy@192.168.1.3 sudo reboot`. Les lancements suivants signalent quand un redémarrage est conseillé.
+
+### Ordre de mise en place
+
+1. **Console Tailscale** : MagicDNS et certificats HTTPS ([détails](#mise-en-place-une-fois)).
+2. **healthchecks.io** : créer les deux contrôles et l'intégration Discord ([détails](#témoin-externe-healthchecksio)).
+3. **Secrets** : créer `group_vars/all/secrets.yml` avec le webhook Discord et les deux URL de ping ([détails](#secrets)).
+4. **Installer rpi2 à neuf** : [procédure](installation-manuelle.md#installer-rpi2-à-neuf).
+5. **Déployer depuis WSL** : [premier déploiement](#premier-déploiement-sur-une-machine-vierge). Il installe Tailscale, Docker et les services, mais ne peut pas encore les publier sur Tailscale.
+6. **Connecter rpi2 à Tailscale** (si `tailscale_authkey` n'est pas renseignée) : sur la Pi, `sudo tailscale up --hostname=rpi2`, ouvrir le lien affiché et valider ; dans la console Tailscale, désactiver l'expiration de la clé de rpi2. Puis, depuis WSL, publier les services : `ansible-playbook site.yml --tags tailscale,services`.
+7. **Nextcloud AIO** : [première configuration](#première-configuration-daio).
+8. **rclone** : [connexion à Google Drive](#sauvegarde-hors-site-google-drive).
+9. **Vérifier** : `nmap -p- 192.168.1.3` depuis le PC ne montre que le port 22.
 
 ## Activer ou désactiver un service
 
@@ -97,7 +151,7 @@ services_enabled:
   - nextcloud
 ```
 
-Retirer un nom puis lancer `ansible-playbook site.yml --ask-vault-pass --tags services` arrête le service et le retire de Tailscale. **Les données sont conservées** : le remettre dans la liste le redémarre tel quel.
+Retirer un nom puis lancer `ansible-playbook site.yml --tags services` arrête le service et le retire de Tailscale. **Les données sont conservées** : le remettre dans la liste le redémarre tel quel.
 
 | Service | Accès (via Tailscale) | Données |
 |---------|-----------------------|---------|
@@ -121,7 +175,7 @@ De plus, l'ancienne configuration commençait par `flush ruleset`, qui efface **
 
 Trois protections qui se recouvrent :
 
-1. **Notre propre table nftables** (`inet host_firewall`), remplacée de façon atomique à chaque déploiement, sans toucher aux tables de Docker, Tailscale et Fail2ban. Avec nftables, un paquet doit être accepté par toutes les tables qui le voient : un refus dans la nôtre est définitif, même si Docker l'accepte dans la sienne.
+1. **Notre propre table nftables** (`inet host_firewall`), remplacée de façon atomique à chaque déploiement, sans toucher aux tables de Docker et de Tailscale. Avec nftables, un paquet doit être accepté par toutes les tables qui le voient : un refus dans la nôtre est définitif, même si Docker l'accepte dans la sienne.
    - **input** (vers la machine) : tout refusé, sauf connexions établies, boucle locale, ICMP, **interface Tailscale**, et **SSH depuis le LAN** (porte de secours).
    - **forward** (vers les conteneurs) : toute nouvelle connexion venant de `eth0` ou `wlan0` est refusée. Même un conteneur publié par erreur sur toutes les interfaces reste injoignable.
 2. **Docker publie sur `127.0.0.1` par défaut** (`"ip": "127.0.0.1"` dans `/etc/docker/daemon.json`), et chaque service le précise explicitement.
@@ -134,10 +188,10 @@ Qui a accès à quoi via Tailscale se règle dans les [règles d'accès de Tails
 Depuis le PC, sur le LAN :
 
 ```bash
-nmap -p- 192.168.1.46
+nmap -p- 192.168.1.3
 ```
 
-Seul le port **2002** (SSH) doit apparaître ouvert. Tout autre port signale un problème.
+Seul le port **22** (SSH) doit apparaître ouvert. Tout autre port signale un problème.
 
 ## Tailscale
 
@@ -161,7 +215,7 @@ Le compte qui sert à se connecter à Tailscale donne accès au réseau : **acti
 1. Créer un compte sur tailscale.com (plan Personal, gratuit).
 2. Console > **DNS** : activer **MagicDNS** et **HTTPS Certificates** (indispensable pour `tailscale serve` en HTTPS).
 3. Connecter le serveur, au choix :
-   - mettre une clé d'authentification dans le vault (`vault_tailscale_authkey`, console > Settings > Keys) avant de lancer `site.yml` ;
+   - mettre une clé d'authentification dans `secrets.yml` (`tailscale_authkey`, console > Settings > Keys) avant de lancer `site.yml` ;
    - ou lancer `sudo tailscale up --hostname=rpi2` sur le serveur, ouvrir le lien affiché, puis relancer `site.yml` pour publier les services.
 4. Console > Machines > rpi2 : **désactiver l'expiration de la clé** (sinon le serveur se déconnecte au bout de 180 jours).
 5. Installer Tailscale sur son PC et son téléphone, avec le même compte.
@@ -210,19 +264,21 @@ Alertes propres à ce serveur, en plus des règles génériques :
 - **BackupTooOld** : aucune copie hors site réussie depuis 30 h ;
 - **BackupTooBig** : le dépôt de sauvegarde dépasse 90 Go (limite Google Drive : 100 Go).
 
-Prometheus et Alertmanager n'ont pas d'interface publiée. Pour les consulter : `ssh -p 2002 -L 9090:127.0.0.1:9090 sramy@192.168.1.46`, puis `http://localhost:9090` dans le navigateur.
+Prometheus et Alertmanager n'ont pas d'interface publiée. Pour les consulter : `ssh -L 9090:127.0.0.1:9090 sramy@192.168.1.3`, puis `http://localhost:9090` dans le navigateur.
 
 ### Témoin externe (healthchecks.io)
 
 Un serveur ne peut pas signaler sa propre panne. Le service gratuit healthchecks.io attend un signal régulier et prévient quand il s'arrête.
 
 1. Créer un compte sur healthchecks.io.
-2. Créer un contrôle **« rpi2 monitoring »** : période 1 minute, délai de grâce 5 minutes. Copier son URL de ping dans `vault_healthchecks_watchdog_url`.
-3. Créer un contrôle **« rpi2 sauvegarde »** : période 1 jour, délai de grâce 2 heures. Copier son URL dans `vault_healthchecks_backup_url`.
+2. Créer un contrôle **« rpi2 monitoring »** : planning *Simple*, période **1 heure**, délai de grâce **1 heure** (une panne est signalée au plus tard 2 h après). La période doit correspondre à `monitoring_watchdog_interval` (1 h par défaut). Copier son URL de ping (`https://hc-ping.com/<uuid>`) dans `healthchecks_watchdog_url` (`secrets.yml`).
+3. Créer un contrôle **« rpi2 sauvegarde »** : planning *Cron*, expression `30 6 * * *`, fuseau `Europe/Paris`, délai de grâce **4 heures** (la première copie, complète, peut être longue). Copier son URL dans `backup_healthchecks_url`.
 4. Ajouter une intégration **Discord** (Integrations) et l'activer pour les deux contrôles.
 5. Relancer `site.yml`.
 
-Comment ça marche : une alerte `Watchdog` est toujours active dans Prometheus, et Alertmanager l'envoie chaque minute au contrôle « monitoring ». Si le signal s'arrête (serveur éteint, monitoring planté, Internet coupé), healthchecks.io prévient sur Discord. Le script de sauvegarde, lui, appelle le contrôle « sauvegarde » à chaque réussite. Rien n'entre sur le serveur : c'est lui qui appelle.
+Un contrôle neuf n'alerte pas tant qu'il n'a pas reçu son premier signal : on peut le créer avant le déploiement sans fausse alerte.
+
+Comment ça marche : une alerte `Watchdog` est toujours active dans Prometheus, et Alertmanager l'envoie toutes les heures au contrôle « monitoring ». Si le signal s'arrête (serveur éteint, monitoring planté, Internet coupé), healthchecks.io prévient sur Discord. Le script de sauvegarde, lui, appelle le contrôle « sauvegarde » à chaque réussite. Rien n'entre sur le serveur : c'est lui qui appelle.
 
 ## Nextcloud
 
@@ -269,7 +325,16 @@ Restaurer : récupérer le dépôt (`rclone copy gdrive:rpi2-backup/nextcloud-bo
 - Les joueurs se connectent à `rpi2.<tailnet>.ts.net:25565`, avec Tailscale installé (partage de la machine, voir plus haut). Ça fonctionne avec Minecraft Java sur PC, pas sur console.
 - Console du serveur : `docker exec -it minecraft rcon-cli`.
 - Tous les joueurs apparaissent avec l'adresse `127.0.0.1` (ils passent par `tailscale serve`) : bannir par IP ne sert à rien, utiliser la liste blanche (`whitelist add <pseudo>`).
-- Réglages (type de serveur, version, mémoire, `server.properties`) : variables `minecraft_*` dans `roles/minecraft/defaults/main.yml`.
+- Réglages (type de serveur, version, mémoire, `server.properties`) : variables `minecraft_*` dans `roles/minecraft/defaults/main.yml` et `group_vars/all/main.yml` (Paper par défaut).
+
+**Reprendre un serveur existant** (dossier zippé) : le conteneur utilise `/srv/minecraft/data` comme dossier du serveur. Le monde, les plugins et `server.properties` qui s'y trouvent sont repris tels quels ; seul le `.jar` de Paper est téléchargé par l'image, qui choisit aussi la bonne version de Java.
+
+1. Mettre `minecraft_version` à la version exacte du monde (ex. `"1.21.4"`), sinon le monde serait mis à jour vers la dernière version, sans retour possible.
+2. Arrêter le service : retirer `minecraft` de `services_enabled` et lancer `--tags services`.
+3. Copier et décompresser l'archive : `sudo unzip serveur.zip -d /srv/minecraft/data` (le contenu du dossier du serveur doit se retrouver directement dans `data/`).
+4. Remettre `minecraft` dans `services_enabled` et relancer `--tags services`.
+
+Sauvegarder reste identique : zipper `/srv/minecraft/data`, de préférence serveur arrêté.
 
 ## Variables utiles
 
@@ -284,11 +349,11 @@ Chaque rôle documente ses variables dans `roles/<rôle>/defaults/main.yml`. Ce 
 | `firewall_ssh_sources` | Réseaux autorisés en SSH direct (hors Tailscale) |
 | `firewall_external_interfaces` | Interfaces physiques, d'où aucune connexion ne peut atteindre les conteneurs |
 | `backup_offsite_enabled`, `backup_rclone_remote`, `backup_rclone_path` | Sauvegarde hors site |
-| `users_list` | Comptes à créer (`group_vars/all/users.yml`) |
+| `ssh_authorized_keys` | Clés publiques autorisées à se connecter en SSH |
 
 ## Historique
 
-- **Novembre 2026** : passage à un seul serveur (rpi2) avec des services Docker activables, Tailscale pour tout accès, pare-feu réécrit pour cohabiter avec Docker et Tailscale. La surveillance mutuelle entre deux Pi et le monitoring installé hors Docker sont retirés (rôle `legacy_cleanup`).
+- **Novembre 2026** : passage à un seul serveur (rpi2) avec des services Docker activables, Tailscale pour tout accès, pare-feu réécrit pour cohabiter avec Docker et Tailscale. Réinstallation à neuf de rpi2. Dépôt réduit à 9 rôles (retrait de `users`, `hardening`, `logwatch`, Fail2ban), un seul compte, SSH sur le port 22.
 - **Novembre 2026** : conversion des 11 playbooks d'origine en rôles, secrets dans un vault, historique git nettoyé des hash de mots de passe.
 
 **État de validation** : syntaxe du playbook et rendu des templates vérifiés en local. Rien n'a encore été exécuté sur le serveur : faire le premier passage avec `--check --diff`, en gardant une session SSH ouverte à côté.

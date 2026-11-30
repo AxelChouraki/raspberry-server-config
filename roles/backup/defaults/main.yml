@@ -19,7 +19,7 @@ backup_rclone_path: rpi2-backup/nextcloud-borg
 # pour ne pas copier un dépôt en cours d'écriture.
 backup_on_calendar: "*-*-* 06:30:00"
 
-# URL de ping healthchecks.io (secret, dans le vault). Vide = pas de ping.
+# URL de ping healthchecks.io (secret, dans secrets.yml). Vide = pas de ping.
 backup_healthchecks_url: ""
 
 # Métriques lues par node_exporter (alertes « sauvegarde trop vieille » et

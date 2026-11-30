@@ -17,8 +17,3 @@ firewall_tailscale_interface: tailscale0
 firewall_external_interfaces:
   - eth0
   - wlan0
-
-# Anciennes tables posées par la version précédente de ce rôle (qui faisait un
-# `flush ruleset`). Supprimées si elles existent encore.
-firewall_legacy_tables:
-  - inet filter

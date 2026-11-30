@@ -1,7 +1,7 @@
 #!/usr/sbin/nft -f
 # {{ ansible_managed }}
 #
-# PAS de `flush ruleset` ici : Docker, Tailscale et Fail2ban ont leurs propres
+# PAS de `flush ruleset` ici : Docker et Tailscale ont leurs propres
 # tables nftables, qu'il ne faut pas effacer. On ne remplace que la nôtre,
 # de façon atomique (les trois instructions forment une seule transaction).
 #

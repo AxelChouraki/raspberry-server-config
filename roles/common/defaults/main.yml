@@ -1,10 +1,12 @@
 ---
 common_packages:
-  - apt-transport-https
-  - wget
   - curl
-  - stress
-  - cpulimit
-  - python3-requests # scripts Discord (logwatch, rappel de sauvegarde)
-# Mises à jour de sécurité automatiques (unattended-upgrades).
+  - ca-certificates
+
+# Mettre à jour tous les paquets à chaque déploiement (apt full-upgrade).
+common_full_upgrade: true
+
+# Mises à jour de sécurité automatiques entre deux déploiements
+# (unattended-upgrades).
 common_unattended_upgrades: true
+

@@ -43,12 +43,13 @@ monitoring_disk_usage_warning_percent: 85
 monitoring_backup_max_age_hours: 30
 monitoring_backup_size_warning_bytes: 90000000000 # 90 Go, pour un Google Drive de 100 Go
 
-# Secrets (définis dans le vault).
+# Secrets (définis dans group_vars/all/secrets.yml).
 discord_webhook_url: ""
-grafana_admin_password: ""
 # URL de ping healthchecks.io : Alertmanager y envoie l'alerte « Watchdog »
-# chaque minute. Vide = pas de témoin externe.
+# toutes les `monitoring_watchdog_interval`. Vide = pas de témoin externe.
+# Le contrôle healthchecks.io doit avoir la même période.
 healthchecks_watchdog_url: ""
+monitoring_watchdog_interval: 1h
 
 # Activé par le rôle backup ; sert aux alertes de sauvegarde.
 backup_offsite_enabled: false

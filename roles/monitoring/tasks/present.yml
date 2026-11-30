@@ -94,17 +94,6 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Déployer les secrets de Grafana
-  ansible.builtin.copy:
-    dest: "{{ monitoring_dir }}/grafana.env"
-    content: |
-      GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}
-    owner: root
-    group: root
-    mode: "0600"
-  no_log: true
-  notify: Restart monitoring
-
 - name: Déployer le fichier Docker Compose
   ansible.builtin.template:
     src: compose.yml.j2

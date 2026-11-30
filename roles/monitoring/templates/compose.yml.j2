@@ -62,12 +62,12 @@ services:
       - --config.file=/etc/blackbox_exporter/config.yml
       - --web.listen-address=127.0.0.1:{{ monitoring_blackbox_port }}
 
+  # Premier accès : admin / admin, Grafana impose alors un nouveau mot de passe.
   grafana:
     image: {{ monitoring_grafana_image }}
     container_name: grafana
     restart: unless-stopped
     network_mode: host
-    env_file: grafana.env
     environment:
       GF_SERVER_HTTP_ADDR: 127.0.0.1
       GF_SERVER_HTTP_PORT: "{{ monitoring_grafana_port }}"

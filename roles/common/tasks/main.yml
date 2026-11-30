@@ -6,6 +6,12 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Mettre à jour tous les paquets
+  ansible.builtin.apt:
+    upgrade: dist
+    autoremove: true
+  when: common_full_upgrade
+
 - name: Activer les mises à jour de sécurité automatiques
   when: common_unattended_upgrades
   block:
@@ -21,3 +27,13 @@
         owner: root
         group: root
         mode: "0644"
+
+- name: Vérifier si un redémarrage est demandé par les mises à jour
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: common_reboot_required
+
+- name: Prévenir qu'un redémarrage est conseillé
+  ansible.builtin.debug:
+    msg: "Des mises à jour demandent un redémarrage : lancer `sudo reboot` sur le serveur quand c'est possible."
+  when: common_reboot_required.stat.exists

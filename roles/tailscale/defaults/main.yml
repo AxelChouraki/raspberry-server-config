@@ -1,5 +1,5 @@
 ---
-# Clé d'authentification (secret : à définir dans le vault). Vide = connexion
+# Clé d'authentification (secret : à définir dans secrets.yml). Vide = connexion
 # manuelle avec `sudo tailscale up` après le premier déploiement.
 tailscale_authkey: ""
 

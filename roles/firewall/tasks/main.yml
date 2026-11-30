@@ -39,18 +39,3 @@
     name: nftables
     enabled: true
     state: started
-
-- name: Lister les anciennes tables encore présentes
-  ansible.builtin.command: "nft list table {{ item }}"
-  loop: "{{ firewall_legacy_tables }}"
-  register: firewall_legacy_check
-  changed_when: false
-  failed_when: false
-
-- name: Supprimer les anciennes tables
-  ansible.builtin.command: "nft delete table {{ item.item }}"
-  loop: "{{ firewall_legacy_check.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  when: item.rc == 0
-  changed_when: true

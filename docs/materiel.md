@@ -8,8 +8,8 @@
 |---------|--------|-------|
 | Routeur | Freebox (routeur opérateur) | DHCP, DNS, accès Internet. Ne gère pas les VLAN 802.1Q : un seul réseau IP |
 | Switch | TP-Link TL-SG108E, 8 ports Gigabit | Manageable (VLAN 802.1Q, QoS 802.1p, rate limit, IGMP snooping), sans ventilateur |
-| rpi1 | Raspberry Pi 5, 8 Go | Carte SD 256 Go. Plus utilisée comme serveur ; candidate pour une sauvegarde hors site chez un proche |
-| rpi2 | Raspberry Pi 5, 8 Go | SSD NVMe 1 To. **Le serveur** |
+| rpi1 | `192.168.1.2` |
+| rpi2 | `192.168.1.3` |
 | PC | Non utilisé pour le moment | |
 | Onduleur | Eaton Ellipse ECO 800 USB | 800 VA, off-line, interface USB |
 | Prise connectée | Tapo P110 | Branchée sur l'onduleur, mesure la consommation des serveurs |
@@ -31,9 +31,9 @@
 |---------|---------|
 | Freebox | `192.168.1.254` |
 | Switch | `192.168.1.41` |
-| PC | `192.168.1.42` |
-| rpi1 | `192.168.1.44` (Ethernet), `192.168.1.43` (Wi-Fi) |
-| rpi2 | `192.168.1.46` (Ethernet), `192.168.1.45` (Wi-Fi) |
+| PC | `192.168.1.1` |
+| rpi1 | `192.168.1.2` |
+| rpi2 | `192.168.1.3` |
 
 ## Débit
 
@@ -45,7 +45,7 @@ Aucune redirection de port sur la Freebox. Depuis le LAN, seul le SSH répond ; 
 
 | Port | Service | Joignable depuis |
 |------|---------|------------------|
-| 2002/tcp | SSH | LAN `192.168.1.0/24` (secours) et Tailscale |
+| 22/tcp | SSH | LAN `192.168.1.0/24` (secours) et Tailscale |
 | 443/tcp | Nextcloud | Tailscale (`tailscale serve`) |
 | 8443/tcp | Administration Nextcloud AIO | Tailscale |
 | 3000/tcp | Grafana | Tailscale |

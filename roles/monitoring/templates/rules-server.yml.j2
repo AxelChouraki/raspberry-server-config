@@ -2,7 +2,7 @@
 groups:
   - name: server
     rules:
-      # Toujours active. Alertmanager l'envoie chaque minute au témoin externe
+      # Toujours active. Alertmanager l'envoie chaque heure au témoin externe
       # (healthchecks.io) : si le signal s'arrête, le témoin prévient sur
       # Discord que le serveur, le monitoring ou la connexion est tombé.
       - alert: Watchdog

@@ -19,10 +19,22 @@ services_enabled:
 # Google Drive, historique compris (voir docs/ansible.md).
 nextcloud_data_size: 80G
 
+minecraft_type: PAPER
+# Mettre la version exacte de ton monde (ex. "1.21.4") : LATEST mettrait à jour
+# un monde existant vers la dernière version, sans retour possible.
+minecraft_version: LATEST
 minecraft_memory: 3G # mémoire Java ; le conteneur est plafonné un peu au-dessus
 
 # --- SSH et pare-feu -------------------------------------------------------
-ssh_port: 2002
+# Port standard : SSH n'est pas exposé sur Internet, un port exotique n'apporte rien.
+ssh_port: 22
+
+# Clés publiques autorisées à se connecter en SSH avec ce compte (pas des
+# secrets). Ajouter ici la clé de tout nouveau poste.
+ssh_authorized_keys:
+  - 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC8D595KRVt7p9aOurEQm1aNfQAsZMRXAqUrH7Ua38hLhDbG99I+PvzkbKdviGmtEEy14ETlnwakUmV3zozYeMV/rmd3ESoJf78+sIy2HplPUH90v2DdUPioW3q3yPepsGl4vC2m9AMf/mSr3/x3XXxPAtiFx8YGAaozYZyvu4Xgy7OJaW0FdPLf5ZdU3LSVdVIpz829e5EB4RolzUL6wrJwmD+subhgXMHsd95wSmgZJ6mqMX/L+0Gipl/6FwCP/IQSNR9PGdZK5VtoqWuzLBrpRYGIcKmRpPn5JUQxwWNNxk08GPEORgKwLtnjnGCVw+NyTEEA45JPM+diVkabC5d996qvc5xE1T6FNvC+n1E+8gU2MZMg3LhIeF5Pwx/3IF0OqiA56tk6cLyZF6gNJe60cLjMu5oc1eltDdQRgrbpujgdMT/oVLIJeRaGXmZ5Ezle5iIQm9aBEh5mEQClZphE2BvBCglDLiq4212DV/10LFRNV9ytt5ZHr21DGNM1j0= sramy@DESKTOP-3BOSF8C'
+  - 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDFTRHZ6Moosz4H4pnUt4TKGqIH6mDV1a2tEiSeRm7W3l5uG4yDpNwbhlBKg47IX6LIuH8b+JSQlj0REODjwE6xqWRJXLmEygkMl9uVEkRwNtSmR+lfSUUfgf4W1LLSFW/MUYfN0DZS8DBwSNWGcNN81tmy0VN41IT7AZ0NlTpBLYzVrv4mwReauItQSc6cXzl2KfKnOHaQNzUeMmdNQaX9KYF4p5Nr5jg6kGmWjRVK/cw0A9XNDiuvnHa1cc2ymAc2DBVXNcX3AkOlBSbDOFdouhA29x3XICkpS7O9Ou7wLTGqRCuAQzC+3hPM6FRsBL+bxXechXF1L7nNkQOKWx1JX3t56dvxZnL86+r90rZWrdaPdT422e0o2j6scu1zOGSS9lQrv/EGYlG1lWqvT7ga3CxIXIeikiqa8FCi33jA9+Ddd75tcZzsGQ4IM7yd12vdKOFgDz0psspVjaf4aMxzX/Mcm2VzqUZP3XCRPZbyvGpg0upUNbFKUZpIZZylAxmJZh39tphDDEyCQ//LrxDgbXhSQRXjzkhNbd7U8V9G1Tw+9ILRHFJcAxkev9oP3fCZnRz4Zl76D6f1HtSHlWZ2lVhoayX1Lj1c41A1n1WltKDzNb0piotwFIFyCTevy218aINBI5XmlYYCufvaXa4zfWdbPBgOXdBAnYPFvQpAeQ== axelm@DESKTOP-GN6F0IU'
+
 # SSH direct (hors Tailscale) autorisé uniquement depuis le LAN : porte de secours.
 firewall_ssh_sources:
   - 192.168.1.0/24
@@ -37,9 +49,7 @@ backup_offsite_enabled: true
 backup_rclone_remote: gdrive
 backup_rclone_path: rpi2-backup/nextcloud-borg
 
-# --- Secrets (définis dans vault.yml, chiffré avec ansible-vault) ------------
-discord_webhook_url: "{{ vault_discord_webhook_url }}"
-grafana_admin_password: "{{ vault_grafana_admin_password }}"
-tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
-healthchecks_watchdog_url: "{{ vault_healthchecks_watchdog_url | default('') }}"
-backup_healthchecks_url: "{{ vault_healthchecks_backup_url | default('') }}"
+# --- Secrets ----------------------------------------------------------------
+# discord_webhook_url, healthchecks_watchdog_url, backup_healthchecks_url et
+# tailscale_authkey sont dans secrets.yml (ignoré par git, voir
+# secrets.example.yml).

@@ -1,7 +1,6 @@
-# Secrets : jamais dans git (sauvegarder vault.yml ailleurs, ex. gestionnaire de mots de passe)
-.vault_pass
+# Secrets : jamais dans git (en garder une copie dans le gestionnaire de mots de passe)
+group_vars/all/secrets.yml
 group_vars/all/vault.yml
-host_vars/*/vault.yml
 # Logs / fichiers temporaires Ansible
 ansible.log
 *.retry

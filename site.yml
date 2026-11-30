@@ -9,28 +9,22 @@
   hosts: servers
   become: true
   pre_tasks:
-    - name: Vérifier que les secrets du vault sont chargés
+    - name: Vérifier que les secrets sont chargés
       ansible.builtin.assert:
         that:
-          - vault_discord_webhook_url is defined
-          - vault_grafana_admin_password is defined
-          - vault_user_passwords is defined
+          - discord_webhook_url | default('') | length > 0
         fail_msg: >-
-          Secrets introuvables : créer group_vars/all/vault.yml à partir de
-          vault.example.yml (voir docs/ansible.md).
+          Secrets introuvables : créer group_vars/all/secrets.yml à partir de
+          secrets.example.yml (voir docs/ansible.md).
         quiet: true
       tags: [always]
   roles:
     # Socle
     - { role: common, tags: [common] }
-    - { role: users, tags: [users] }
-    - { role: hardening, tags: [hardening] }
     - { role: ssh, tags: [ssh] }
     - { role: firewall, tags: [firewall] }
     - { role: tailscale, tags: [tailscale] }
     - { role: docker, tags: [docker] }
-    - { role: legacy_cleanup, tags: [legacy_cleanup] }
-    - { role: logwatch, tags: [logwatch] }
     # Services Docker (activés par services_enabled)
     - { role: monitoring, tags: [services, monitoring] }
     - { role: minecraft, tags: [services, minecraft] }
