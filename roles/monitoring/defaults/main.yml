@@ -42,6 +42,7 @@ monitoring_probe_targets:
   grafana: "127.0.0.1:3000"
   nextcloud: "127.0.0.1:11000"
   minecraft: "127.0.0.1:25565"
+  bourse: "127.0.0.1:8000" # API des formulaires du projet bourse
 
 # Seuils d'alerte.
 monitoring_disk_usage_warning_percent: 85
@@ -58,6 +59,15 @@ monitoring_watchdog_interval: 1h
 
 # Activé par le rôle backup ; sert aux alertes de sauvegarde.
 backup_offsite_enabled: false
+
+# Fichiers de provisioning du projet bourse (dépôt cloné par le rôle bourse), chargés si
+# "bourse" est dans services_enabled.
+monitoring_bourse_provisioning:
+  - { src: datasources/postgres.yaml, dest: datasources/bourse.yaml }
+  - { src: dashboards/bourse.yaml, dest: dashboards/bourse.yaml }
+  - { src: alerting/rules.yaml, dest: alerting/bourse-rules.yaml }
+  - { src: alerting/discord.yaml, dest: alerting/bourse-discord.yaml }
+  - { src: alerting/policies.yaml, dest: alerting/bourse-policies.yaml }
 
 monitoring_grafana_datasource_uid: prometheus-local
 monitoring_grafana_dashboards:

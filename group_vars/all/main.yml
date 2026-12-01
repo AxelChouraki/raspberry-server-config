@@ -9,11 +9,13 @@ default_user: sramy
 
 # --- Services Docker -------------------------------------------------------
 # Retirer un nom de la liste puis relancer site.yml arrête le service
-# (les données sont conservées). Disponibles : monitoring, minecraft, nextcloud.
+# (les données sont conservées). Disponibles : monitoring, minecraft, nextcloud,
+# bourse (docs/bourse.md).
 services_enabled:
   - monitoring
   - minecraft
   - nextcloud
+  - bourse
 
 # Plafond des données Nextcloud : la sauvegarde doit tenir dans les 100 Go de
 # Google Drive, historique compris (voir docs/ansible.md).
@@ -51,6 +53,6 @@ backup_rclone_remote: gdrive
 backup_rclone_path: rpi2-backup/nextcloud-borg
 
 # --- Secrets ----------------------------------------------------------------
-# discord_webhook_url, healthchecks_watchdog_url, backup_healthchecks_url et
-# tailscale_authkey sont dans secrets.yml (ignoré par git, voir
+# discord_webhook_url, healthchecks_watchdog_url, backup_healthchecks_url,
+# tailscale_authkey et bourse_* sont dans secrets.yml (ignoré par git, voir
 # secrets.example.yml).

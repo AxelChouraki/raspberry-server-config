@@ -73,10 +73,21 @@ services:
       GF_SERVER_HTTP_PORT: "{{ monitoring_grafana_port }}"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
+{% if 'bourse' in services_enabled %}
+      # Projet bourse : plugin des formulaires du dashboard « Saisie ».
+      GF_PLUGINS_PREINSTALL_SYNC: "{{ bourse_grafana_plugins }}"
+    # Variables lues par le provisioning du projet bourse (mots de passe : fichier en 0600).
+    env_file:
+      - ./grafana/bourse.env
+{% endif %}
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+{% if 'bourse' in services_enabled %}
+      # Dashboards du projet bourse, à jour à chaque `git pull` du rôle bourse.
+      - {{ bourse_dir }}/grafana/dashboards:/var/lib/grafana-dashboards:ro
+{% endif %}
 
 volumes:
   prometheus_data:

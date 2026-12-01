@@ -13,6 +13,7 @@
     - "{{ monitoring_dir }}/alertmanager"
     - "{{ monitoring_dir }}/grafana/provisioning/datasources"
     - "{{ monitoring_dir }}/grafana/provisioning/dashboards"
+    - "{{ monitoring_dir }}/grafana/provisioning/alerting"
     - "{{ monitoring_dir }}/grafana/dashboards"
     - "{{ monitoring_textfile_dir }}"
 
@@ -93,6 +94,48 @@
   loop: "{{ monitoring_grafana_dashboards }}"
   loop_control:
     label: "{{ item.name }}"
+
+# Projet bourse (rôle bourse, docs/bourse.md) : source de données, dossier « Bourse » de
+# dashboards, règles d'alerte, point de contact et politique Discord, copiés depuis son dépôt.
+# La politique de notification remplace l'arbre de Grafana : ce Grafana n'a pas d'autres
+# alertes à lui (celles du serveur passent par Prometheus et Alertmanager).
+- name: Provisionner le projet bourse dans Grafana
+  ansible.builtin.copy:
+    src: "{{ bourse_dir }}/grafana/provisioning/{{ item.src }}"
+    dest: "{{ monitoring_dir }}/grafana/provisioning/{{ item.dest }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ monitoring_bourse_provisioning }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  when: "'bourse' in services_enabled"
+  notify: Restart monitoring
+
+- name: Variables de Grafana pour le projet bourse
+  ansible.builtin.copy:
+    content: |
+      # {{ ansible_managed }}
+      BOURSE_PG_ADDRESS=127.0.0.1:{{ bourse_postgres_port }}
+      POSTGRES_DB=bourse
+      GRAFANA_DB_PASSWORD={{ bourse_grafana_db_password }}
+      DISCORD_WEBHOOK_URL={{ discord_webhook_url }}
+    dest: "{{ monitoring_dir }}/grafana/bourse.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: "'bourse' in services_enabled"
+  notify: Restart monitoring
+
+- name: Retirer le projet bourse de Grafana
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/grafana/{{ item }}"
+    state: absent
+  loop: "{{ monitoring_bourse_provisioning | map(attribute='dest')
+            | map('regex_replace', '^', 'provisioning/') | list + ['bourse.env'] }}"
+  when: "'bourse' not in services_enabled"
+  notify: Restart monitoring
 
 - name: Déployer le fichier Docker Compose
   ansible.builtin.template:

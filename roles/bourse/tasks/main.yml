@@ -1,0 +1,8 @@
+---
+- name: Déployer le projet bourse
+  ansible.builtin.include_tasks: present.yml
+  when: "'bourse' in services_enabled"
+
+- name: Arrêter le projet bourse
+  ansible.builtin.include_tasks: absent.yml
+  when: "'bourse' not in services_enabled"

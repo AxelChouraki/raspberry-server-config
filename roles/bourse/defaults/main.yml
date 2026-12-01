@@ -1,0 +1,38 @@
+---
+# Services Docker activés (défini dans group_vars). Ce rôle ne déploie le projet bourse que si
+# "bourse" figure dans la liste. Projet : dépôt privé stock-market-analyzer (expérience de
+# bourse : journal de trades, cours, P&L, alertes). Détails : docs/bourse.md.
+services_enabled: []
+
+bourse_dir: /srv/bourse
+
+# Dépôt privé, lu avec une clé de déploiement GitHub en lecture seule créée par ce rôle.
+bourse_repo: git@github.com:AxelChouraki/stock-market-analyzer.git
+bourse_version: main
+bourse_deploy_key: /root/.ssh/bourse_deploy
+
+# Ports, sur 127.0.0.1 seulement. 5433 : à l'écart du port standard de Postgres.
+bourse_postgres_port: 5433
+bourse_api_port: 8000
+# API des formulaires de saisie, sur Tailscale en HTTPS (Grafana est en HTTPS : un navigateur
+# refuse qu'une page HTTPS appelle une API en HTTP) : https://<machine>.<tailnet>.ts.net:8000
+bourse_api_serve_port: 8000
+
+# Nom de la machine sur le tailnet (rpi2.<tailnet>.ts.net). Vide : lu dans `tailscale status`.
+bourse_public_host: ""
+
+# Tarif Fortuneo du compte-titres : starter | progress | trader_pro
+bourse_tarif: starter
+
+# Plafonds de mémoire (le worker charge un modèle de sentiment d'environ 1 Go).
+bourse_worker_mem_limit: 2g
+bourse_api_mem_limit: 512m
+bourse_postgres_mem_limit: 512m
+
+# Plugin de formulaires installé dans le Grafana du monitoring (dashboard « Saisie »).
+bourse_grafana_plugins: volkovlabs-form-panel@6.3.6
+
+# Secrets (définis dans group_vars/all/secrets.yml).
+bourse_postgres_password: ""
+bourse_grafana_db_password: ""
+bourse_eodhd_api_key: ""

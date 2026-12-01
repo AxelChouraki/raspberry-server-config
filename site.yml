@@ -25,7 +25,9 @@
     - { role: firewall, tags: [firewall] }
     - { role: tailscale, tags: [tailscale] }
     - { role: docker, tags: [docker] }
-    # Services Docker (activés par services_enabled)
+    # Services Docker (activés par services_enabled). bourse avant monitoring :
+    # le Grafana du monitoring charge des fichiers du dépôt bourse.
+    - { role: bourse, tags: [services, bourse] }
     - { role: monitoring, tags: [services, monitoring] }
     - { role: minecraft, tags: [services, minecraft] }
     - { role: nextcloud, tags: [services, nextcloud] }

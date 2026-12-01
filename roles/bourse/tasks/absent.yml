@@ -1,0 +1,23 @@
+---
+# Arrête les conteneurs ; la base (volume Docker bourse_pgdata), les sauvegardes et le dépôt
+# sont conservés.
+- name: Vérifier si le projet bourse a été déployé
+  ansible.builtin.stat:
+    path: "{{ bourse_dir }}/docker-compose.yml"
+  register: bourse_compose
+
+- name: Arrêter le projet bourse
+  community.docker.docker_compose_v2:
+    project_src: "{{ bourse_dir }}"
+    state: absent
+  when: bourse_compose.stat.exists
+
+- name: Retirer l'API bourse de Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: https
+    tailscale_serve_port: "{{ bourse_api_serve_port }}"
+    tailscale_serve_target: "http://127.0.0.1:{{ bourse_api_port }}"
+    tailscale_serve_state: absent

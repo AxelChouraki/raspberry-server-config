@@ -1,0 +1,119 @@
+---
+- name: Vérifier les secrets du projet bourse
+  ansible.builtin.assert:
+    that:
+      - bourse_postgres_password | length >= 16
+      - bourse_grafana_db_password | length >= 16
+      - bourse_postgres_password is match('^[A-Za-z0-9]+$')
+      - bourse_grafana_db_password is match('^[A-Za-z0-9]+$')
+    fail_msg: >-
+      Renseigner bourse_postgres_password et bourse_grafana_db_password dans
+      group_vars/all/secrets.yml (16 caractères ou plus, lettres et chiffres seulement :
+      `openssl rand -hex 24`). Voir docs/bourse.md.
+    quiet: true
+
+# Adresse publique (Tailscale) : celle de l'API vue du navigateur et de Grafana (CORS).
+- name: Lire le nom Tailscale de la machine
+  ansible.builtin.command: tailscale status --json
+  register: bourse_tailscale_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: bourse_public_host | length == 0
+
+- name: Retenir l'adresse publique
+  ansible.builtin.set_fact:
+    bourse_host: >-
+      {{ bourse_public_host if bourse_public_host | length > 0
+         else ((bourse_tailscale_status.stdout | default('{}') | from_json).Self.DNSName
+               | default('') | regex_replace('\.$', '')) }}
+
+- name: Vérifier l'adresse publique
+  ansible.builtin.assert:
+    that: bourse_host | length > 0
+    fail_msg: >-
+      Machine pas encore connectée à Tailscale : lancer `sudo tailscale up` (ou renseigner
+      bourse_public_host), puis relancer.
+    quiet: true
+
+- name: Installer git
+  ansible.builtin.apt:
+    name: git
+    state: present
+
+# Clé de déploiement : à ajouter une fois sur GitHub (dépôt > Settings > Deploy keys,
+# lecture seule). Elle ne donne accès qu'à ce dépôt.
+- name: Créer la clé de déploiement GitHub
+  ansible.builtin.command: >-
+    ssh-keygen -t ed25519 -N "" -C "{{ inventory_hostname }} bourse (lecture seule)"
+    -f {{ bourse_deploy_key }}
+  args:
+    creates: "{{ bourse_deploy_key }}"
+
+- name: Récupérer le dépôt bourse
+  ansible.builtin.git:
+    repo: "{{ bourse_repo }}"
+    dest: "{{ bourse_dir }}"
+    version: "{{ bourse_version }}"
+    key_file: "{{ bourse_deploy_key }}"
+    accept_newhostkey: true
+  register: bourse_git
+  ignore_errors: true
+
+- name: Lire la clé publique de déploiement
+  ansible.builtin.slurp:
+    src: "{{ bourse_deploy_key }}.pub"
+  register: bourse_deploy_pub
+  when: bourse_git is failed
+
+- name: Demander l'ajout de la clé sur GitHub
+  ansible.builtin.fail:
+    msg: |
+      GitHub refuse l'accès au dépôt. Ajouter cette clé une fois, en lecture seule :
+      github.com/AxelChouraki/stock-market-analyzer > Settings > Deploy keys > Add deploy key
+
+      {{ bourse_deploy_pub.content | b64decode | trim }}
+
+      puis relancer : ansible-playbook site.yml --tags bourse
+      (erreur de git : {{ bourse_git.msg | default('') }})
+  when: bourse_git is failed
+
+# Sauvegardes quotidiennes (`bourse backup`), écrites par le conteneur (UID 1000).
+- name: Créer le dossier des sauvegardes
+  ansible.builtin.file:
+    path: "{{ bourse_dir }}/backups"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0750"
+
+- name: Déployer la configuration (.env)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ bourse_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+
+# Reconstruit l'image quand le code a changé (le premier build sur la Pi prend une dizaine de
+# minutes : PyTorch pour le sentiment). Sinon, ne recrée que les conteneurs dont la
+# configuration a changé.
+- name: Démarrer le projet bourse
+  community.docker.docker_compose_v2:
+    project_src: "{{ bourse_dir }}"
+    state: present
+    build: "{{ 'always' if bourse_git is changed else 'policy' }}"
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 300
+
+- name: Publier l'API bourse sur Tailscale
+  ansible.builtin.include_role:
+    name: tailscale
+    tasks_from: serve.yml
+  vars:
+    tailscale_serve_proto: https
+    tailscale_serve_port: "{{ bourse_api_serve_port }}"
+    tailscale_serve_target: "http://127.0.0.1:{{ bourse_api_port }}"
+    tailscale_serve_state: present
