@@ -290,6 +290,19 @@ Alertes propres à ce serveur, en plus des règles génériques :
 
 Prometheus et Alertmanager n'ont pas d'interface publiée. Pour les consulter : `ssh -L 9090:127.0.0.1:9090 sramy@192.168.1.3`, puis `http://localhost:9090` dans le navigateur.
 
+### Santé du SSD et chaleur de la Pi
+
+Toutes les 5 minutes, le script `/usr/local/sbin/hardware-metrics` (minuteur `hardware-metrics.timer`) relève l'état du SSD avec `smartctl` (usure, alerte critique, erreurs, température, volume écrit) et le ralentissement de la Pi avec `vcgencmd get_throttled`. node_exporter les transmet à Prometheus ; les alertes `Ssd*` et `Rpi*` partent sur Discord. Seuils : `monitoring_ssd_wear_warning_percent` (80) et `monitoring_ssd_temperature_warning_celsius` (80).
+
+Pour voir les mesures à la main, sur la Pi :
+
+```bash
+sudo /usr/local/sbin/hardware-metrics /var/lib/node_exporter/textfile && cat /var/lib/node_exporter/textfile/hardware.prom
+sudo smartctl -a /dev/nvme0      # rapport complet du SSD
+```
+
+Dans Grafana : menu **Explore**, puis taper par exemple `smart_nvme_percentage_used` ou `rpi_throttled`.
+
 ### Témoin externe (healthchecks.io)
 
 Un serveur ne peut pas signaler sa propre panne. Le service gratuit healthchecks.io attend un signal régulier et prévient quand il s'arrête.

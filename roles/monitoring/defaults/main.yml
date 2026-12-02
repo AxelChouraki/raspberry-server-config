@@ -46,6 +46,10 @@ monitoring_probe_targets:
 
 # Seuils d'alerte.
 monitoring_disk_usage_warning_percent: 85
+# SSD : usure (0 % neuf, 100 % = endurance garantie atteinte) et température
+# (le WD SN770 signale lui-même un problème à 84 °C).
+monitoring_ssd_wear_warning_percent: 80
+monitoring_ssd_temperature_warning_celsius: 80
 monitoring_backup_max_age_hours: 30
 monitoring_backup_size_warning_bytes: 90000000000 # 90 Go, pour un Google Drive de 100 Go
 

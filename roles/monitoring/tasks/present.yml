@@ -1,4 +1,26 @@
 ---
+# Le projet bourse est indépendant : Grafana ne l'intègre que si son dépôt est
+# réellement présent (rôle bourse déjà déployé). Sinon le monitoring se
+# déploie sans lui, sans erreur.
+- name: Vérifier si le projet bourse est déployé
+  ansible.builtin.stat:
+    path: "{{ bourse_dir | default('/srv/bourse') }}/grafana/provisioning"
+  register: monitoring_bourse_repo
+  when: "'bourse' in services_enabled"
+
+- name: Retenir si Grafana doit intégrer le projet bourse
+  ansible.builtin.set_fact:
+    monitoring_bourse: >-
+      {{ 'bourse' in services_enabled
+         and (monitoring_bourse_repo.stat.exists | default(false)) }}
+
+- name: Prévenir que le projet bourse n'est pas encore déployé
+  ansible.builtin.debug:
+    msg: >-
+      bourse est activé mais son dépôt est absent : Grafana est déployé sans lui.
+      Déployer le projet (ansible-playbook site.yml --tags bourse,monitoring).
+  when: "'bourse' in services_enabled and not monitoring_bourse"
+
 - name: Créer les dossiers du monitoring
   ansible.builtin.file:
     path: "{{ item }}"
@@ -16,6 +38,62 @@
     - "{{ monitoring_dir }}/grafana/provisioning/alerting"
     - "{{ monitoring_dir }}/grafana/dashboards"
     - "{{ monitoring_textfile_dir }}"
+
+# Santé du SSD et ralentissement de la Pi : un script relevé toutes les
+# 5 minutes écrit ses mesures pour node_exporter (collecteur textfile).
+- name: Installer smartmontools (santé des disques)
+  ansible.builtin.apt:
+    name: smartmontools
+    state: present
+
+- name: Déployer le script des métriques matérielles
+  ansible.builtin.copy:
+    src: hardware-metrics.py
+    dest: /usr/local/sbin/hardware-metrics
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Déployer le service et le minuteur des métriques matérielles
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    content: "{{ item.content }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: hardware-metrics.service
+      content: |
+        # Géré par Ansible (rôle monitoring).
+        [Unit]
+        Description=Métriques matérielles (SSD, ralentissement de la Pi)
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/hardware-metrics {{ monitoring_textfile_dir }}
+    - name: hardware-metrics.timer
+      content: |
+        # Géré par Ansible (rôle monitoring).
+        [Unit]
+        Description=Relevé des métriques matérielles toutes les 5 minutes
+
+        [Timer]
+        OnBootSec=1min
+        OnUnitActiveSec=5min
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  register: monitoring_hardware_units
+
+- name: Activer le relevé des métriques matérielles
+  ansible.builtin.systemd:
+    name: hardware-metrics.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ monitoring_hardware_units is changed }}"
+  ignore_errors: "{{ ansible_check_mode }}" # unités absentes en simulation
 
 - name: Déployer la configuration de Prometheus
   ansible.builtin.template:
@@ -110,7 +188,7 @@
   loop: "{{ monitoring_bourse_provisioning }}"
   loop_control:
     label: "{{ item.dest }}"
-  when: "'bourse' in services_enabled"
+  when: monitoring_bourse
   notify: Restart monitoring
 
 - name: Variables de Grafana pour le projet bourse
@@ -125,7 +203,7 @@
     owner: root
     group: root
     mode: "0600"
-  when: "'bourse' in services_enabled"
+  when: monitoring_bourse
   notify: Restart monitoring
 
 - name: Retirer le projet bourse de Grafana
@@ -134,7 +212,7 @@
     state: absent
   loop: "{{ monitoring_bourse_provisioning | map(attribute='dest')
             | map('regex_replace', '^', 'provisioning/') | list + ['bourse.env'] }}"
-  when: "'bourse' not in services_enabled"
+  when: not monitoring_bourse
   notify: Restart monitoring
 
 - name: Déployer le fichier Docker Compose

@@ -40,6 +40,68 @@ groups:
 {% raw %}
           summary: "Disque {{ $labels.mountpoint }} rempli à {{ $value | humanize }} %"
 {% endraw %}
+
+      # --- Santé du SSD (script hardware-metrics, via smartctl) -------------
+      - alert: SsdCriticalWarning
+        expr: smart_nvme_critical_warning > 0 or smart_device_passed == 0
+        labels:
+          severity: critical
+        annotations:
+{% raw %}
+          summary: "Le SSD {{ $labels.device }} signale un problème (SMART) : sauvegarder et prévoir son remplacement"
+{% endraw %}
+
+      - alert: SsdMediaErrors
+        expr: smart_nvme_media_errors_total > 0
+        labels:
+          severity: critical
+        annotations:
+{% raw %}
+          summary: "Le SSD {{ $labels.device }} a des erreurs de lecture ou d'écriture ({{ $value }}) : vérifier les sauvegardes"
+{% endraw %}
+
+      - alert: SsdWornOut
+        expr: smart_nvme_percentage_used >= {{ monitoring_ssd_wear_warning_percent }}
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Le SSD {{ $labels.device }} est usé à {{ $value }} % : prévoir son remplacement"
+{% endraw %}
+
+      - alert: SsdTooHot
+        expr: smart_nvme_temperature_celsius >= {{ monitoring_ssd_temperature_warning_celsius }}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Le SSD {{ $labels.device }} chauffe : {{ $value }} °C"
+{% endraw %}
+
+      # --- Ralentissement de la Raspberry Pi (vcgencmd get_throttled) -------
+      - alert: RpiThrottledByHeat
+        expr: max(rpi_throttled{flag=~"throttled|freq_capped|soft_temp_limit"}) == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "La Pi se ralentit à cause de la chaleur : améliorer le refroidissement (ventilateur officiel)"
+
+      - alert: RpiUnderVoltage
+        expr: rpi_throttled_since_boot{flag="under_voltage"} == 1
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sous-tension détectée depuis le démarrage : vérifier l'alimentation (officielle 27 W). L'alerte reste jusqu'au prochain redémarrage"
+
+      - alert: HardwareMetricsMissing
+        expr: absent(rpi_throttled) or time() - node_textfile_mtime_seconds{file=~".*hardware.prom"} > 1800
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Les métriques du SSD et de la Pi ne sont plus relevées (service hardware-metrics)"
 {% if backup_offsite_enabled and 'nextcloud' in services_enabled %}
 
       - alert: BackupTooOld

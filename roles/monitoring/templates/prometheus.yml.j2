@@ -36,7 +36,7 @@ scrape_configs:
     params:
       module: [tcp_connect]
     static_configs:
-{% for name, target in monitoring_probe_targets.items() if name == 'grafana' or name in services_enabled %}
+{% for name, target in monitoring_probe_targets.items() if name == 'grafana' or (name in services_enabled and (name != 'bourse' or monitoring_bourse | default(false))) %}
       - targets: ['{{ target }}']
         labels:
           instance: {{ inventory_hostname }}

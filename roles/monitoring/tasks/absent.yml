@@ -11,6 +11,13 @@
     state: absent
   when: monitoring_compose.stat.exists
 
+- name: Arrêter le relevé des métriques matérielles
+  ansible.builtin.systemd:
+    name: hardware-metrics.timer
+    enabled: false
+    state: stopped
+  failed_when: false # jamais déployé : rien à arrêter
+
 - name: Retirer Grafana de Tailscale
   ansible.builtin.include_role:
     name: tailscale

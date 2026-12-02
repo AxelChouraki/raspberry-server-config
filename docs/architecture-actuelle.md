@@ -84,18 +84,24 @@ Serveur Paper en **1.21.1** (version du monde importé), image `itzg/minecraft-s
 Cinq conteneurs, sans port publié hors de la machine (réseau de l'hôte, `127.0.0.1`) :
 
 ```
-node-exporter (capteurs) ─┐
+node-exporter (capteurs) ──┐
 blackbox (test des ports) ─┼─▶ prometheus (historique, règles) ─▶ alertmanager ─┬─▶ Discord (alertes)
                            │              │                                     └─▶ healthchecks.io (signal de vie, 1/h)
                            │              ▼
                            │          grafana (tableaux de bord)
 ```
 
+node-exporter lit aussi les mesures du script `hardware-metrics`, relevées toutes les 5 minutes : santé du SSD (`smartctl`) et ralentissement de la Pi (`vcgencmd get_throttled`).
+
 | Alerte | Quand |
 |--------|-------|
 | `ServiceDown` | Nextcloud ou Grafana ne répond plus depuis 5 min (pas Minecraft, allumé à la demande) |
 | `DiskAlmostFull` | Un disque dépasse 85 % |
 | `BackupTooOld` / `BackupTooBig` | Dernière copie hors site de plus de 30 h, ou dépôt de plus de 90 Go |
+| `SsdCriticalWarning` / `SsdMediaErrors` | Le SSD signale un problème (SMART) ou des erreurs de lecture/écriture |
+| `SsdWornOut` / `SsdTooHot` | SSD usé à 80 % de son endurance garantie, ou à plus de 80 °C pendant 10 min |
+| `RpiThrottledByHeat` | La Pi se ralentit à cause de la chaleur depuis 5 min |
+| `RpiUnderVoltage` | Sous-tension depuis le démarrage (alimentation trop faible) |
 | Règles génériques | Température, mémoire, processeur... (`roles/monitoring/files/rules`) |
 
 **Si la Pi entière tombe** (panne, coupure de courant, d'Internet), elle ne peut plus rien envoyer. C'est le rôle de **healthchecks.io** : Alertmanager lui envoie un signal de vie chaque heure ; s'il s'arrête, healthchecks.io prévient sur Discord.
