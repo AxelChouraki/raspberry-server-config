@@ -74,7 +74,7 @@
 
       {{ bourse_deploy_pub.content | b64decode | trim }}
 
-      puis relancer : ansible-playbook site.yml --tags bourse
+      puis relancer : ansible-playbook site.yml --tags bourse,monitoring
       (erreur de git : {{ bourse_git.msg | default('') }})
   when: bourse_git is failed
 

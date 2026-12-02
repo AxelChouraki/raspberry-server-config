@@ -26,8 +26,9 @@ Mémoire plafonnée : worker 2 Go (modèle de sentiment, ~1 Go en pointe), API e
 2. **Activer** : `bourse` dans `services_enabled` (`group_vars/all/main.yml`, déjà fait).
 3. **Premier lancement**, depuis WSL :
    ```bash
-   ansible-playbook site.yml --tags services
+   ansible-playbook site.yml --tags bourse,monitoring
    ```
+   (`bourse` déploie le projet, `monitoring` le branche dans Grafana ; `--tags services` repasserait aussi sur Nextcloud et Minecraft.)
    Il s'arrête volontairement à la récupération du dépôt et affiche une **clé de déploiement** (créée sur la Pi, `/root/.ssh/bourse_deploy`). L'ajouter sur GitHub : dépôt *stock-market-analyzer* > *Settings* > *Deploy keys* > *Add deploy key*, coller la clé, **sans** cocher *Allow write access*.
 4. **Relancer** la même commande. Le premier build de l'image prend une dizaine de minutes sur la Pi (PyTorch). Le worker applique les migrations et lance la collecte du soir dès son démarrage.
 5. **Données initiales**, une seule fois :
@@ -53,7 +54,7 @@ Mémoire plafonnée : worker 2 Go (modèle de sentiment, ~1 Go en pointe), API e
 Après un `git push` du dépôt bourse :
 
 ```bash
-ansible-playbook site.yml --tags services
+ansible-playbook site.yml --tags bourse,monitoring      # ou --tags bourse si grafana/provisioning/ n'a pas changé
 ```
 
 Le rôle fait le `git pull`, reconstruit l'image si le code a changé (le worker applique les migrations à son démarrage) et recharge les fichiers de Grafana. Les dashboards seuls sont relus par Grafana chaque minute.
@@ -70,12 +71,8 @@ puis `127.0.0.1:5433`, base `bourse`, utilisateur `grafana_reader` (lecture seul
 
 ## Sauvegardes
 
-Le worker écrit chaque nuit `base_<date>.dump` et `journal_<date>.yaml` dans `/srv/bourse/backups` (30 jours). Ils ne sont **pas** chiffrés, donc pas copiés sur Google Drive avec le dépôt Borg de Nextcloud. À copier à la main de temps en temps :
-
-```bash
-scp -r sramy@rpi2:/srv/bourse/backups ./bourse-backups
-```
+Le worker écrit chaque nuit `base_<date>.dump` et `journal_<date>.yaml` dans `/srv/bourse/backups` (30 jours), sur le même SSD : contre une erreur de saisie, pas contre une panne du disque. Pas de copie hors site : choix assumé pour ce petit projet.
 
 ## Désactiver
 
-Retirer `bourse` de `services_enabled` puis `ansible-playbook site.yml --tags services` : conteneurs arrêtés, API retirée de Tailscale, fichiers retirés de Grafana. La base (volume `bourse_pgdata`), le dépôt et les sauvegardes sont conservés.
+Retirer `bourse` de `services_enabled` puis `ansible-playbook site.yml --tags bourse,monitoring` : conteneurs arrêtés, API retirée de Tailscale, fichiers retirés de Grafana. La base (volume `bourse_pgdata`), le dépôt et les sauvegardes sont conservés.
