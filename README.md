@@ -65,9 +65,11 @@ docs/                    documentation
 
 ## Documentation
 
+- [docs/architecture-actuelle.md](docs/architecture-actuelle.md) : **l'architecture en place** (un serveur, tout via Tailscale) et pourquoi
 - [docs/ansible.md](docs/ansible.md) : utiliser le dépôt, services, pare-feu, Tailscale, sauvegarde, étapes manuelles
 - [docs/stockage-cloud.md](docs/stockage-cloud.md) : pourquoi Nextcloud AIO, et les options de sauvegarde hors site
 - [docs/materiel.md](docs/materiel.md) : matériel et plan d'adressage
 - [docs/installation-manuelle.md](docs/installation-manuelle.md) : préparer une Raspberry Pi, démarrer sur NVMe
-- [docs/architecture.md](docs/architecture.md) : l'architecture réseau segmentée (OPNsense, DMZ, VLAN) étudiée puis écartée, gardée pour référence
+- [docs/architecture-ancienne.md](docs/architecture-ancienne.md) : l'ancienne architecture, deux Raspberry Pi qui se surveillaient (archive)
+- [docs/architecture-exposee.md](docs/architecture-exposee.md) : l'architecture possible si des services étaient exposés (OPNsense, DMZ, VLAN), étudiée puis écartée
 - [docs/archive/](docs/archive/) : notes d'origine, conservées telles quelles

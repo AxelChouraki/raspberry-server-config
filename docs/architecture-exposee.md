@@ -1,6 +1,8 @@
-# Architecture réseau cible
+# Architecture possible avec des services exposés
 
-> **Document de référence, pas la cible actuelle.** Depuis novembre 2026, la politique est : **rien d'exposé sur Internet, tout via Tailscale, un seul serveur (rpi2) avec des services Docker**, sans DMZ, VLAN ni OPNsense (voir [ansible.md](ansible.md#vue-densemble) et [stockage-cloud.md](stockage-cloud.md#décision-retenue-novembre-2026)). Ce document décrit l'architecture segmentée étudiée avant cette décision, à reprendre si un service public ou l'isolation des objets connectés le justifie un jour.
+> **Étudiée, pas retenue.** Ce qui tourne aujourd'hui est décrit dans [architecture-actuelle.md](architecture-actuelle.md) : rien d'exposé, tout via Tailscale, un seul serveur. Ce document décrit l'architecture à mettre en place **si un jour un service doit être ouvert au public** (site web, serveur de jeu ouvert à tous) ou si les objets connectés doivent être isolés : DMZ, pare-feu OPNsense, VLAN. L'architecture d'avant, à deux Raspberry Pi, est dans [architecture-ancienne.md](architecture-ancienne.md).
+>
+> Les adresses citées datent de l'époque (PC en `192.168.1.42`) ; le plan actuel est dans [materiel.md](materiel.md#plan-dadressage).
 
 ## Le besoin
 

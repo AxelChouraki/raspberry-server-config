@@ -76,7 +76,7 @@ Si le besoin téléphone est surtout la sauvegarde des photos, **Immich** fait m
 | Sauvegarde hors site | **Provisoire** : copie quotidienne du dépôt Borg (déjà chiffré) vers Google Drive (100 Go, abonnement existant), alerte au-delà de 90 Go. **Cible recommandée** : Storage Box Hetzner (voir plus bas) |
 | Débit | Limitation de débit sur le port du switch où est branchée rpi2, pour ne jamais saturer l'upload de la maison |
 
-Pourquoi pas l'architecture complète (OPNsense, DMZ, VLAN) : sans aucun service exposé, la segmentation n'a presque plus rien à protéger, alors que les vrais risques d'un cloud perso (perte de données, compte compromis, mises à jour oubliées) se règlent par la sauvegarde, le VPN et AIO. L'architecture complète reste décrite dans [architecture.md](architecture.md) pour le jour où un service public dynamique ou l'isolation des objets connectés le justifiera.
+Pourquoi pas l'architecture complète (OPNsense, DMZ, VLAN) : sans aucun service exposé, la segmentation n'a presque plus rien à protéger, alors que les vrais risques d'un cloud perso (perte de données, compte compromis, mises à jour oubliées) se règlent par la sauvegarde, le VPN et AIO. L'architecture complète reste décrite dans [architecture-exposee.md](architecture-exposee.md) pour le jour où un service public dynamique ou l'isolation des objets connectés le justifiera.
 
 **Sauvegarde hors site : Google est un choix d'attente, pas le meilleur.** Classement des options pour ce montage :
 
@@ -117,7 +117,7 @@ Référence : Google One 100 Go à 1,99 €/mois.
 |-------|------------------------|
 | Électricité des deux Pi (~10-12 W en continu) | ~2 € |
 | Électricité du mini-PC OPNsense (~8 W) | ~1,5 € |
-| Sauvegarde hors site | 0 à 6 € selon l'option (voir [architecture.md](architecture.md#mettre-en-place-la-sauvegarde-hors-site)) |
+| Sauvegarde hors site | 0 à 6 € selon l'option (voir [architecture-exposee.md](architecture-exposee.md#mettre-en-place-la-sauvegarde-hors-site)) |
 | Matériel | Déjà acheté, sauf le mini-PC (150-200 € une fois) |
 
 À capacité égale (100 Go), l'auto-hébergement **n'est pas moins cher** : l'électricité seule dépasse 2 €. Il le devient en coût marginal, puisque les Pi tournent de toute façon pour le site et le monitoring, et surtout en capacité : 1 To chez soi contre 100 Go, avec plusieurs utilisateurs sans payer par compte. On ne le fait pas pour l'argent, mais pour la confidentialité, l'espace et l'apprentissage.

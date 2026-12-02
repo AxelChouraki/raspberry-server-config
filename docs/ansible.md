@@ -16,6 +16,8 @@ Internet ── Freebox ── LAN 192.168.1.0/24 ── rpi2
 - **Tout passe par Tailscale**, y compris depuis la maison.
 - **Les conteneurs n'écoutent que sur `127.0.0.1`.** `tailscale serve` les rend accessibles sur le réseau Tailscale, avec un certificat HTTPS valide.
 
+L'architecture complète (services, pare-feu, sauvegardes, et pourquoi ces choix) est décrite dans [architecture-actuelle.md](architecture-actuelle.md). Ce document-ci explique comment l'installer et l'utiliser.
+
 ## Poste de contrôle : travailler directement dans WSL
 
 Ansible ne tourne pas sous Windows : il lui faut un poste Linux, ici WSL. Le dépôt est **cloné dans le système de fichiers de WSL**, jamais lancé depuis `/mnt/c` :
@@ -346,6 +348,15 @@ Si un conteneur reste en erreur dans AIO, sur la Pi :
 sudo docker ps -a --format "table {{.Names}}\t{{.Status}}"      # état des conteneurs
 sudo docker logs --tail 50 nextcloud-aio-mastercontainer          # messages d'AIO
 ```
+
+### Revenir dans l'interface AIO plus tard
+
+Une fois Nextcloud démarré, AIO bloque la connexion directe par la phrase de passe (« The direct login is blocked since Nextcloud is running »). Pour y entrer :
+
+1. Se connecter à Nextcloud avec le compte `admin`.
+2. Menu en haut à droite > **Paramètres d'administration** > section **Nextcloud All-in-One** (colonne de gauche) > bouton d'ouverture de l'interface AIO.
+
+En dernier recours, sur la Pi, `sudo docker stop nextcloud-aio-apache` débloque la connexion directe (Nextcloud est alors coupé jusqu'au redémarrage des conteneurs depuis AIO).
 
 ### Connecter le client Nextcloud du PC
 

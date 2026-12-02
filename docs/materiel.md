@@ -1,6 +1,6 @@
 # Matériel et réseau actuel
 
-État des lieux : réseau à plat, tout sur le LAN de la Freebox. Un seul serveur, rpi2 ; rien n'est exposé sur Internet, tout passe par Tailscale (voir [ansible.md](ansible.md#vue-densemble)).
+État des lieux : réseau à plat, tout sur le LAN de la Freebox. Un seul serveur, rpi2 ; rien n'est exposé sur Internet, tout passe par Tailscale (voir [architecture-actuelle.md](architecture-actuelle.md)).
 
 ## Matériel
 

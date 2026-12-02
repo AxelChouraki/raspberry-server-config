@@ -31,7 +31,11 @@ ping_hc /start
 rclone listremotes | grep -qx "{{ backup_rclone_remote }}:" \
   || fail "remote rclone '{{ backup_rclone_remote }}' introuvable : lancer sudo rclone config"
 
-rclone sync "$SRC" "$DEST" --fast-list || fail "rclone sync a échoué"
+# --stats : une ligne d'avancement par minute dans le journal
+# (sudo journalctl -u backup-offsite.service -f).
+rclone sync "$SRC" "$DEST" --fast-list \
+  --stats 1m --stats-one-line --stats-log-level NOTICE \
+  || fail "rclone sync a échoué"
 
 # Métriques pour Prometheus (écriture atomique).
 size_bytes=$(du -sb "$SRC" | cut -f1)
