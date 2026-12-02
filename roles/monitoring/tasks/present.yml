@@ -151,6 +151,15 @@
     mode: "0644"
   notify: Restart monitoring
 
+# Tableaux de bord écrits pour ce serveur (roles/monitoring/files/dashboards/).
+- name: Copier les tableaux de bord du dépôt
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: "{{ monitoring_dir }}/grafana/dashboards/"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Télécharger les tableaux de bord
   ansible.builtin.get_url:
     url: "{{ item.url }}"

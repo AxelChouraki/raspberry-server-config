@@ -91,7 +91,12 @@ blackbox (test des ports) ─┼─▶ prometheus (historique, règles) ─▶ a
                            │          grafana (tableaux de bord)
 ```
 
-node-exporter lit aussi les mesures du script `hardware-metrics`, relevées toutes les 5 minutes : santé du SSD (`smartctl`) et ralentissement de la Pi (`vcgencmd get_throttled`).
+Deux tableaux de bord dans Grafana :
+
+- **Santé du serveur** (écrit pour ce serveur, `roles/monitoring/files/dashboards/`) : alertes en cours, services Linux en échec ou relancés, minuteurs (sauvegarde...), disponibilité des services, santé de Prometheus et d'Alertmanager (configuration, règles en échec, envois ratés vers Discord), SSD et ralentissement de la Pi. C'est la page à ouvrir en premier.
+- **Node Exporter Full** (grafana.com) : le détail de la machine (processeur, mémoire, disques, réseau).
+
+node-exporter lit l'état des services systemd par D-Bus, et aussi les mesures du script `hardware-metrics`, relevées toutes les 5 minutes : santé du SSD (`smartctl`) et ralentissement de la Pi (`vcgencmd get_throttled`).
 
 | Alerte | Quand |
 |--------|-------|

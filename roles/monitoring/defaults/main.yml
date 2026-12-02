@@ -73,6 +73,8 @@ monitoring_bourse_provisioning:
   - { src: alerting/discord.yaml, dest: alerting/bourse-discord.yaml }
   - { src: alerting/policies.yaml, dest: alerting/bourse-policies.yaml }
 
+# Identifiant de la source Prometheus dans Grafana. Le tableau de bord
+# files/dashboards/sante-serveur.json y fait référence en dur.
 monitoring_grafana_datasource_uid: prometheus-local
 monitoring_grafana_dashboards:
   - name: node-exporter-full

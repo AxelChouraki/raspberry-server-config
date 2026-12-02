@@ -48,8 +48,13 @@ services:
       - --path.rootfs=/host
       - --web.listen-address=127.0.0.1:{{ monitoring_node_exporter_port }}
       - --collector.textfile.directory=/host{{ monitoring_textfile_dir }}
+      # État des services Linux (systemd), lu par D-Bus : alerte « service
+      # planté » et tableau de bord « Santé du serveur ».
+      - --collector.systemd
+      - --collector.systemd.enable-restarts-metrics
     volumes:
       - /:/host:ro,rslave
+      - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
 
   # Vérifie que les services répondent (configuration par défaut de l'image,
   # module tcp_connect).
