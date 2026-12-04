@@ -216,7 +216,7 @@ Quatre protections qui se recouvrent :
    - **input** (vers la machine) : tout refusé, sauf connexions établies, boucle locale, ICMP, **interface Tailscale**, **SSH depuis le LAN** (porte de secours), et les **conteneurs vers le relais de `tailscale serve`** (voir ci-dessous).
    - **prerouting** (relais des conteneurs) : Nextcloud et Talk contactent leur propre adresse `rpi2.<tailnet>.ts.net` depuis leur conteneur. Or `tailscale serve` n'accepte que les connexions arrivant par l'interface `tailscale0`, et celles d'un conteneur arrivent par son interface Docker : elles étaient refusées, et la création d'une conversation Talk échouait. Le pare-feu redirige donc ces connexions (port 443) vers le port local 8444, où un relais systemd (`tailscale-container-proxy`, rôle `tailscale`) les transmet à `tailscaled` depuis la machine elle-même. Le chiffrement reste de bout en bout avec le certificat Tailscale. Test, sur la Pi : `sudo docker exec nextcloud-aio-nextcloud curl -sS -o /dev/null -w "%{http_code}\n" https://rpi2.<tailnet>.ts.net/` doit répondre `200` ou `302`.
    - **forward** (trafic qui traverse la machine, vers et depuis les conteneurs) : toute nouvelle connexion venant de `eth0` ou `wlan0` est refusée. Même un conteneur publié par erreur sur toutes les interfaces reste injoignable. Le reste est accepté : les conteneurs doivent pouvoir sortir vers Internet (mises à jour, téléchargements). Les accès aux services, eux, ne passent pas par cette chaîne : `tailscale serve` les contacte sur `127.0.0.1`, depuis la machine elle-même.
-   - **output** et **forward** (vers le LAN) : ni le serveur ni ses conteneurs ne peuvent **ouvrir** de connexion vers le LAN, en IPv4 comme en IPv6. Un conteneur compromis ne peut donc pas rebondir vers le PC ou rpi1. Les réponses aux connexions venues du LAN (SSH, Ansible) passent toujours. Les réseaux du LAN sont **détectés à chaque déploiement** dans la table de routage (`192.168.1.0/24`, le préfixe IPv6 donné par la Freebox, `fe80::/64`) : rien à renseigner. Exceptions : les serveurs DNS et le DHCP de la Freebox, l'ICMPv6 (indispensable à IPv6), et Tailscale, qui parle en direct aux machines du tailnet présentes sur le LAN (UDP, port source 41641).
+   - **output** et **forward** (vers le LAN) : ni le serveur ni ses conteneurs ne peuvent **ouvrir** de connexion vers le LAN, en IPv4 comme en IPv6. Un conteneur compromis ne peut donc pas rebondir vers le PC ou rpi1. Les réponses aux connexions venues du LAN (SSH, Ansible) passent toujours. Les réseaux du LAN sont **détectés à chaque déploiement** dans la table de routage (`192.168.1.0/24`, le préfixe IPv6 donné par la Freebox, `fe80::/64`) : rien à renseigner. Exceptions : les serveurs DNS, le DHCP et le ping de la Freebox (sonde du monitoring), l'ICMPv6 (indispensable à IPv6), et Tailscale, qui parle en direct aux machines du tailnet présentes sur le LAN (UDP, port source 41641).
 4. **mDNS désactivé** : Avahi (les noms en `.local`) est arrêté par le rôle `common`. Il annonçait la machine sur le LAN sans servir à rien ici : les noms viennent de Tailscale.
 2. **Docker publie sur `127.0.0.1` par défaut** (`"ip": "127.0.0.1"` dans `/etc/docker/daemon.json`), et chaque service le précise explicitement.
 3. **`systemctl stop nftables`** ne supprime plus que notre table (surcharge systemd), au lieu de tout effacer.
@@ -302,9 +302,18 @@ Le service `monitoring` contient :
 |-----------|------|
 | Prometheus | Collecte les métriques, évalue les règles d'alerte, garde 30 jours (5 Go max) |
 | node_exporter | Métriques de la machine (CPU, RAM, disques, température, réseau) |
-| blackbox | Vérifie que Grafana, Nextcloud et Minecraft répondent |
+| blackbox | Vérifie que Grafana, Nextcloud et Minecraft répondent ; ping de la box et d'Internet, temps de réponse DNS |
 | Alertmanager | Envoie les alertes sur Discord, et le signal de vie au témoin externe |
-| Grafana | Tableau de bord « Node Exporter Full » préinstallé |
+| Grafana | Tableaux de bord « Santé du serveur », « Réseau », « Services » et « Node Exporter Full » |
+
+S'y ajoutent des scripts lancés par des minuteurs systemd, qui écrivent leurs mesures dans `/var/lib/node_exporter/textfile` (lu par node_exporter) puis s'arrêtent : rien ne tourne entre deux relevés.
+
+| Script | Fréquence | Mesures |
+|--------|-----------|---------|
+| `hardware-metrics` | 5 min | SSD (smartctl), ralentissement de la Pi |
+| `services-metrics` | 2 min | Tailscale, Nextcloud, Freebox (voir plus bas) |
+| `backup-offsite` | chaque nuit | Sauvegarde : résultat, durée, taille, espace libre sur Google Drive |
+| `site.yml` | à chaque déploiement | Date et tags du déploiement (annotations de Grafana) |
 
 Pas de cAdvisor (métriques par conteneur) : gourmand sur une Pi. `docker stats` répond au besoin ponctuel.
 
@@ -313,7 +322,15 @@ Alertes propres à ce serveur, en plus des règles génériques :
 - **ServiceDown** : un service activé ne répond plus depuis 5 minutes ;
 - **DiskAlmostFull** : un disque, dont celui de Nextcloud, est rempli à plus de 85 % ;
 - **BackupTooOld** : aucune copie hors site réussie depuis 30 h ;
-- **BackupTooBig** : le dépôt de sauvegarde dépasse 90 Go (limite Google Drive : 100 Go).
+- **BackupTooBig** : le dépôt de sauvegarde dépasse 90 Go (limite Google Drive : 100 Go) ;
+- **BackupOffsiteFailed** : la dernière copie hors site a échoué ;
+- **GoogleDriveAlmostFull** : moins de 5 Go libres sur Google Drive (partagé avec Gmail et Photos) ;
+- **BoxUnreachable**, **InternetDown**, **DnsFailing** : la box, Internet ou un DNS ne répond plus (envoyées au retour de la connexion : Discord est injoignable pendant la coupure) ;
+- **TailscaleDown** : le serveur n'est plus connecté à Tailscale ;
+- **ServicesMetricsFailing** : un relevé de `services-metrics` échoue ;
+- **MinecraftLagging** : Minecraft tombe sous 18 ticks par seconde (le jeu saccade).
+
+Minecraft, allumé et éteint à la main, ne déclenche ni **ServiceDown** ni « cible injoignable » (label `on_demand="true"` dans Prometheus).
 
 Prometheus et Alertmanager n'ont pas d'interface publiée. Pour les consulter : `ssh -L 9090:127.0.0.1:9090 sramy@192.168.1.3`, puis `http://localhost:9090` dans le navigateur.
 
@@ -335,7 +352,13 @@ Une alerte est renvoyée toutes les 3 h tant qu'elle dure, et un message « rés
 ### Tableaux de bord
 
 - **Santé du serveur** : la vue d'ensemble (alertes en cours, services Linux en échec, minuteurs, disponibilité des services, santé du monitoring, matériel). Fichier `roles/monitoring/files/dashboards/sante-serveur.json`, copié tel quel. Une modification faite dans Grafana est possible mais **écrasée au déploiement suivant** : pour la garder, l'exporter (Partager > Exporter > JSON) et remplacer le fichier du dépôt.
+- **Réseau** : connexion Internet (latence, coupures sur 24 h, disponibilité sur 30 jours, DNS), Freebox (débits, trafic de la maison, températures, appareils du réseau local) et Tailscale (appareils en ligne, connexion directe ou par relais).
+- **Services** : sauvegarde hors site (dernière copie, durée, espace Google Drive), Nextcloud (fichiers, utilisateurs actifs, disque) et Minecraft (joueurs, TPS, mémoire).
 - **Node Exporter Full** : le détail de la machine, téléchargé depuis grafana.com (`monitoring_grafana_dashboards`). Sa section « Systemd » est remplie depuis l'activation du collecteur systemd.
+
+Les trois premiers sont dans `roles/monitoring/files/dashboards/`. Des liens en haut de chacun permettent de passer de l'un à l'autre.
+
+**Déploiements** : chaque `ansible-playbook site.yml` réussi laisse un trait violet vertical sur les graphes de ces trois tableaux de bord (survoler le trait affiche les tags utilisés). Pratique pour voir si un changement a fait monter la mémoire ou la température. C'est automatique : `site.yml` écrit la date du déploiement dans une métrique, que Grafana affiche.
 
 ### Santé du SSD et chaleur de la Pi
 
@@ -349,6 +372,34 @@ sudo smartctl -a /dev/nvme0      # rapport complet du SSD
 ```
 
 Dans Grafana : menu **Explore**, puis taper par exemple `smart_nvme_percentage_used` ou `rpi_throttled`.
+
+### Tailscale, Nextcloud et Freebox
+
+Toutes les 2 minutes, le script `/usr/local/sbin/services-metrics` (minuteur `services-metrics.timer`) relève :
+
+- **Tailscale** (`tailscale status`) : connexion du serveur, appareils du tailnet en ligne, connexion directe ou par relais ;
+- **Nextcloud** (application *serverinfo*, intégrée) : version, fichiers, utilisateurs actifs, partages, mises à jour d'applications. Ansible crée un jeton d'accès sur la Pi (`/etc/services-metrics/nextcloud-token`) et le déclare à Nextcloud : rien à faire ;
+- **Freebox** (API locale de Freebox OS) : état et débits de la ligne, trafic, températures, appareils du réseau local. **Une autorisation à donner une seule fois**, ci-dessous.
+
+Chaque source a son fichier (`tailscale.prom`, `nextcloud.prom`, `freebox.prom`) : une source en panne n'empêche pas les autres. Configuration : `/etc/services-metrics/config.json`, écrite par Ansible. Pour désactiver une source : `monitoring_tailscale_metrics`, `monitoring_nextcloud_metrics` ou `monitoring_freebox_metrics` à `false`.
+
+**Autoriser l'accès à la Freebox** (une fois, après le premier déploiement) :
+
+1. Être à côté de la Freebox (Freebox Server).
+2. Sur la Pi :
+   ```bash
+   sudo services-metrics --freebox-register
+   ```
+3. Valider la demande « Monitoring rpi2 » **sur la Freebox** dans les 3 minutes : sur l'écran du Freebox Server (flèche droite puis OK), ou dans l'application Freebox Connect pour les modèles sans écran. Le terminal affiche « Accès accordé ».
+4. Depuis WSL, redéployer pour activer le relevé : `ansible-playbook site.yml --tags monitoring`.
+5. Vérifier sur la Pi :
+   ```bash
+   sudo systemctl start services-metrics.service && cat /var/lib/node_exporter/textfile/freebox.prom
+   ```
+
+Le jeton est enregistré dans `/etc/services-metrics/freebox-token` (lisible par root seul). L'application apparaît dans Freebox OS (Paramètres de la Freebox > Gestion des accès > Applications), d'où elle peut être révoquée. Elle n'a besoin d'aucune permission particulière : la liste des appareils du réseau local peut toutefois en demander une selon le modèle ; si elle manque dans Grafana, cocher les permissions de l'application à cet endroit. Le dialogue passe par `mafreebox.freebox.fr`, une adresse publique interceptée par la box : le blocage du LAN par le pare-feu ne le gêne pas.
+
+En cas de problème : `sudo journalctl -u services-metrics -n 20`.
 
 ### Témoin externe (healthchecks.io)
 
@@ -497,6 +548,7 @@ Restaurer : récupérer le dépôt (`rclone copy gdrive:rpi2-backup/nextcloud-bo
   ```
   Éteint, il le reste après un redémarrage de la Pi et après un déploiement Ansible (qui ne le rallume que si sa configuration a changé). Il ne déclenche pas d'alerte : il est dans `monitoring_services_on_demand`. Pour le retirer complètement (conteneur et publication Tailscale), l'enlever de `services_enabled`.
 - Console du serveur : `docker exec -it minecraft rcon-cli`.
+- **Métriques** (tableau de bord « Services ») : le plugin [PrometheusExporter](https://github.com/sladkoff/minecraft-prometheus-exporter) est téléchargé par l'image au démarrage (`minecraft_metrics`, variable `PLUGINS`) et publie joueurs, TPS et mémoire sur `127.0.0.1:9940`. Comme le `.jar` de Paper, il n'a pas besoin d'être sauvegardé : il est retéléchargé s'il manque. Il fonctionne avec Paper, Spigot et dérivés, pas avec un serveur Vanilla. Pour en ajouter d'autres : `minecraft_plugins` (liste d'URL).
 - Tous les joueurs apparaissent avec l'adresse `127.0.0.1` (ils passent par `tailscale serve`) : bannir par IP ne sert à rien, utiliser la liste blanche (`whitelist add <pseudo>`).
 - Réglages (type de serveur, version, mémoire, `server.properties`) : variables `minecraft_*` dans `roles/minecraft/defaults/main.yml` et `group_vars/all/main.yml` (Paper par défaut).
 
@@ -535,7 +587,7 @@ Restaurer : récupérer le dépôt (`rclone copy gdrive:rpi2-backup/nextcloud-bo
    ```
    Se connecter en jeu. Si tout va bien, supprimer `/srv/minecraft/data.avant-import` et `~/serveur.zip`.
 
-Sauvegarder reste identique : zipper `/srv/minecraft/data`, de préférence serveur arrêté.
+**Sauvegarde** : le monde Minecraft n'est **dans aucune sauvegarde automatique** (celle d'AIO ne couvre que Nextcloud). Pour l'instant, le faire à la main : zipper `/srv/minecraft/data`, de préférence serveur arrêté.
 
 ## Variables utiles
 
@@ -553,6 +605,9 @@ Chaque rôle documente ses variables dans `roles/<rôle>/defaults/main.yml`. Ce 
 | `firewall_lan_blocked` | Réseaux à bloquer en plus de ceux détectés |
 | `backup_offsite_enabled`, `backup_rclone_remote`, `backup_rclone_path` | Sauvegarde hors site |
 | `ssh_authorized_keys` | Clés publiques autorisées à se connecter en SSH |
+| `monitoring_internet_ping_targets`, `monitoring_internet_dns_servers` | Serveurs publics sondés (ping, DNS) ; la box est ajoutée automatiquement |
+| `monitoring_tailscale_metrics`, `monitoring_nextcloud_metrics`, `monitoring_freebox_metrics` | Relevés du script `services-metrics` |
+| `minecraft_metrics`, `minecraft_plugins` | Plugin de métriques et plugins supplémentaires de Minecraft |
 
 ## Historique
 

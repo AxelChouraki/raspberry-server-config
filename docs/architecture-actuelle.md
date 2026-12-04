@@ -77,7 +77,7 @@ Trajet d'une requête : appareil → Tailscale → `tailscale serve` (443) → `
 
 ### Minecraft
 
-Serveur Paper en **1.21.1** (version du monde importé), image `itzg/minecraft-server`, données dans `/srv/minecraft/data`. Il s'allume et s'éteint à la main (`docker start` / `docker stop minecraft`) : un déploiement ne le rallume pas, et il ne déclenche pas d'alerte quand il est éteint. Java est limité à 3 Go, le conteneur à 4 Go.
+Serveur Paper en **1.21.1** (version du monde importé), image `itzg/minecraft-server`, données dans `/srv/minecraft/data`. Il s'allume et s'éteint à la main (`docker start` / `docker stop minecraft`) : un déploiement ne le rallume pas, et il ne déclenche pas d'alerte quand il est éteint. Java est limité à 3 Go, le conteneur à 4 Go. Le plugin PrometheusExporter publie joueurs, TPS et mémoire pour le monitoring. Le monde n'est dans aucune sauvegarde automatique.
 
 ### Monitoring
 
@@ -85,18 +85,22 @@ Cinq conteneurs, sans port publié hors de la machine (réseau de l'hôte, `127.
 
 ```
 node-exporter (capteurs) ──┐                                                     ┌─▶ Discord #rpi-critical-alerting
-blackbox (test des ports) ─┼─▶ prometheus (historique, règles) ─▶ alertmanager ─┼─▶ Discord #rpi-warning-alerting
+blackbox (ports, ping, DNS)┼─▶ prometheus (historique, règles) ─▶ alertmanager ─┼─▶ Discord #rpi-warning-alerting
                            │              │                                     └─▶ healthchecks.io (signal de vie, 1/h)
                            │              ▼
                            │          grafana (tableaux de bord)
 ```
 
-Deux tableaux de bord dans Grafana :
+Quatre tableaux de bord dans Grafana :
 
 - **Santé du serveur** (écrit pour ce serveur, `roles/monitoring/files/dashboards/`) : alertes en cours, services Linux en échec ou relancés, minuteurs (sauvegarde...), disponibilité des services, santé de Prometheus et d'Alertmanager (configuration, règles en échec, envois ratés vers Discord), SSD et ralentissement de la Pi. C'est la page à ouvrir en premier.
+- **Réseau** : connexion Internet (latence, coupures, DNS), Freebox (débits, trafic, appareils du réseau local) et Tailscale.
+- **Services** : sauvegarde hors site, Nextcloud et Minecraft.
 - **Node Exporter Full** (grafana.com) : le détail de la machine (processeur, mémoire, disques, réseau).
 
-node-exporter lit l'état des services systemd par D-Bus, et aussi les mesures du script `hardware-metrics`, relevées toutes les 5 minutes : santé du SSD (`smartctl`) et ralentissement de la Pi (`vcgencmd get_throttled`).
+Chaque déploiement Ansible laisse un trait vertical sur les graphes des trois premiers.
+
+node-exporter lit l'état des services systemd par D-Bus, et les fichiers écrits par des scripts lancés par des minuteurs (aucun conteneur en plus) : `hardware-metrics` toutes les 5 minutes (SSD, ralentissement de la Pi), `services-metrics` toutes les 2 minutes (Tailscale, Nextcloud, Freebox), la sauvegarde nocturne et `site.yml` (date des déploiements).
 
 | Alerte | Quand |
 |--------|-------|
@@ -107,6 +111,11 @@ node-exporter lit l'état des services systemd par D-Bus, et aussi les mesures d
 | `SsdWornOut` / `SsdTooHot` | SSD usé à 80 % de son endurance garantie, ou à plus de 80 °C pendant 10 min |
 | `RpiThrottledByHeat` | La Pi se ralentit à cause de la chaleur depuis 5 min |
 | `RpiUnderVoltage` | Sous-tension depuis le démarrage (alimentation trop faible) |
+| `BoxUnreachable` / `InternetDown` / `DnsFailing` | La box, Internet ou un DNS ne répond plus (prévenu au retour de la connexion) |
+| `TailscaleDown` | Le serveur n'est plus connecté à Tailscale |
+| `BackupOffsiteFailed` / `GoogleDriveAlmostFull` | La dernière copie a échoué, ou moins de 5 Go libres sur Google Drive |
+| `MinecraftLagging` | Minecraft sous 18 ticks par seconde depuis 10 min |
+| `ServicesMetricsFailing` | Un relevé (Tailscale, Nextcloud, Freebox) échoue |
 | Règles génériques | Température, mémoire, processeur... (`roles/monitoring/files/rules`) |
 
 **Si la Pi entière tombe** (panne, coupure de courant, d'Internet), elle ne peut plus rien envoyer. C'est le rôle de **healthchecks.io** : Alertmanager lui envoie un signal de vie chaque heure ; s'il s'arrête, healthchecks.io prévient sur Discord.

@@ -17,11 +17,24 @@ services:
     # Local uniquement : les joueurs passent par Tailscale (`tailscale serve`).
     ports:
       - "127.0.0.1:{{ minecraft_port }}:25565"
+{% if minecraft_metrics %}
+      # Métriques du plugin PrometheusExporter (monitoring).
+      - "127.0.0.1:{{ minecraft_metrics_port }}:9940"
+{% endif %}
     environment:
       EULA: "TRUE"
       TYPE: "{{ minecraft_type }}"
       VERSION: "{{ minecraft_version }}"
       MEMORY: "{{ minecraft_memory }}"
+{% set plugins = minecraft_plugins + ([minecraft_metrics_plugin_url] if minecraft_metrics else []) %}
+{% if plugins %}
+      PLUGINS: "{{ plugins | join(',') }}"
+{% endif %}
+{% if minecraft_metrics %}
+      # Le plugin de métriques écoute par défaut sur localhost, injoignable hors du
+      # conteneur : on l'ouvre au port publié ci-dessus (local uniquement).
+      MINECRAFT_PROMETHEUS_EXPORTER_HOST: 0.0.0.0
+{% endif %}
 {% for key, value in minecraft_env.items() %}
       {{ key }}: "{{ value }}"
 {% endfor %}

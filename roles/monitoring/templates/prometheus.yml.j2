@@ -47,3 +47,64 @@ scrape_configs:
         target_label: __param_target
       - target_label: __address__
         replacement: 127.0.0.1:{{ monitoring_blackbox_port }}
+{% set gateway = ansible_facts.default_ipv4.gateway | default('') %}
+{% set box_dns = ansible_facts.dns.nameservers | default([]) | reject('search', ':') | list %}
+
+  # Connexion Internet : ping de la box (réseau local) et de serveurs publics.
+  - job_name: internet_ping
+    metrics_path: /probe
+    params:
+      module: [icmp]
+    static_configs:
+{% if gateway %}
+      - targets: ['{{ gateway }}']
+        labels:
+          instance: {{ inventory_hostname }}
+          target: box
+{% endif %}
+{% for name, address in monitoring_internet_ping_targets.items() %}
+      - targets: ['{{ address }}']
+        labels:
+          instance: {{ inventory_hostname }}
+          target: {{ name }}
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: 127.0.0.1:{{ monitoring_blackbox_port }}
+
+  # Résolution DNS : par le DNS de la box et par des serveurs publics.
+  - job_name: internet_dns
+    metrics_path: /probe
+    params:
+      module: [dns]
+    static_configs:
+{% for address in box_dns %}
+      - targets: ['{{ address }}']
+        labels:
+          instance: {{ inventory_hostname }}
+          target: {{ 'box' if address == gateway else 'dns-' ~ address }}
+{% endfor %}
+{% for name, address in monitoring_internet_dns_servers.items() %}
+      - targets: ['{{ address }}']
+        labels:
+          instance: {{ inventory_hostname }}
+          target: {{ name }}
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: 127.0.0.1:{{ monitoring_blackbox_port }}
+{% if 'minecraft' in services_enabled and minecraft_metrics | default(true) %}
+
+  # Plugin PrometheusExporter du serveur Minecraft. Minecraft s'éteint à la
+  # main : on_demand="true" évite l'alerte « cible injoignable ».
+  - job_name: minecraft
+    static_configs:
+      - targets: ['127.0.0.1:{{ minecraft_metrics_port | default(9940) }}']
+        labels:
+          instance: {{ inventory_hostname }}
+          on_demand: "true"
+{% endif %}

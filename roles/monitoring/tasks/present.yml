@@ -106,6 +106,28 @@
     daemon_reload: "{{ monitoring_hardware_units is changed }}"
   ignore_errors: "{{ ansible_check_mode }}" # unités absentes en simulation
 
+- name: Relever Tailscale, Nextcloud et la Freebox
+  ansible.builtin.include_tasks: services-metrics.yml
+
+- name: Déployer la configuration de Blackbox (sondes)
+  ansible.builtin.template:
+    src: blackbox.yml.j2
+    dest: "{{ monitoring_dir }}/blackbox.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart monitoring
+
+# Ping sans droits root (sockets ICMP « datagramme ») pour Blackbox, qui
+# tourne sous l'utilisateur nobody. Valeur par défaut de systemd, fixée ici
+# pour ne pas en dépendre.
+- name: Autoriser le ping sans droits root
+  ansible.posix.sysctl:
+    name: net.ipv4.ping_group_range
+    value: "0 2147483647"
+    sysctl_file: /etc/sysctl.d/60-ping-group.conf
+    state: present
+
 - name: Déployer la configuration de Prometheus
   ansible.builtin.template:
     src: prometheus.yml.j2

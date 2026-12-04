@@ -17,7 +17,7 @@
 {% set dns6 = dns | select('search', ':') | list %}
 {% set gw4 = ansible_facts.default_ipv4.gateway | default('') %}
 {% macro lan_exceptions() %}
-        # Serveurs DNS et passerelle (DHCP) : seules exceptions sur le LAN.
+        # Serveurs DNS et passerelle (DHCP, ping) : seules exceptions sur le LAN.
 {% if dns4 %}
         ip daddr { {{ dns4 | join(', ') }} } meta l4proto { tcp, udp } th dport 53 accept
 {% endif %}
@@ -26,6 +26,8 @@
 {% endif %}
 {% if gw4 %}
         ip daddr {{ gw4 }} udp dport 67 accept
+        # Ping de la box : sonde « réseau local » du monitoring.
+        ip daddr {{ gw4 }} icmp type echo-request accept
 {% endif %}
         # Indispensable à IPv6 (découverte des voisins, routeur).
         meta l4proto ipv6-icmp accept

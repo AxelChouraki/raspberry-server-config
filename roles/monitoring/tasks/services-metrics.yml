@@ -1,0 +1,156 @@
+---
+# Script services-metrics : Tailscale, Nextcloud (application serverinfo) et
+# Freebox (API locale), relevés toutes les 2 minutes pour node_exporter.
+
+- name: Créer le dossier de configuration des relevés
+  ansible.builtin.file:
+    path: "{{ monitoring_services_metrics_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# --- Nextcloud : jeton de l'application serverinfo -----------------------------
+- name: Préparer l'accès aux statistiques de Nextcloud
+  when: monitoring_nextcloud_metrics
+  block:
+    - name: Générer le jeton des statistiques Nextcloud (une seule fois)
+      ansible.builtin.shell: >-
+        umask 077 &&
+        python3 -c 'import secrets; print(secrets.token_hex(32))'
+        > {{ monitoring_services_metrics_dir }}/nextcloud-token
+      args:
+        creates: "{{ monitoring_services_metrics_dir }}/nextcloud-token"
+
+    - name: Lire le jeton des statistiques Nextcloud
+      ansible.builtin.slurp:
+        src: "{{ monitoring_services_metrics_dir }}/nextcloud-token"
+      register: monitoring_nextcloud_token_file
+      check_mode: false
+      failed_when: false
+
+    - name: Retenir le jeton des statistiques Nextcloud
+      ansible.builtin.set_fact:
+        monitoring_nextcloud_token: >-
+          {{ (monitoring_nextcloud_token_file.content | default('')) | b64decode | trim }}
+      no_log: true
+
+    - name: Vérifier si le conteneur Nextcloud tourne
+      community.docker.docker_container_info:
+        name: nextcloud-aio-nextcloud
+      register: monitoring_nextcloud_container
+
+    - name: Lire le jeton configuré dans Nextcloud
+      ansible.builtin.command: >-
+        docker exec --user www-data nextcloud-aio-nextcloud
+        php occ config:app:get serverinfo token
+      register: monitoring_nextcloud_token_current
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+      when: monitoring_nextcloud_container.container.State.Running | default(false)
+
+    - name: Configurer le jeton dans Nextcloud
+      ansible.builtin.command: >-
+        docker exec --user www-data nextcloud-aio-nextcloud
+        php occ config:app:set serverinfo token --value={{ monitoring_nextcloud_token }}
+      no_log: true
+      changed_when: true
+      when:
+        - monitoring_nextcloud_container.container.State.Running | default(false)
+        - monitoring_nextcloud_token | length > 0
+        - (monitoring_nextcloud_token_current.stdout | default('') | trim) != monitoring_nextcloud_token
+
+    - name: Prévenir que Nextcloud n'est pas encore lancé
+      ansible.builtin.debug:
+        msg: >-
+          Le conteneur nextcloud-aio-nextcloud ne tourne pas : ses statistiques
+          seront configurées au prochain déploiement.
+      when: not (monitoring_nextcloud_container.container.State.Running | default(false))
+
+# --- Freebox : jeton d'application, obtenu à la main une seule fois ------------
+- name: Vérifier si l'accès à la Freebox a été accordé
+  ansible.builtin.stat:
+    path: "{{ monitoring_services_metrics_dir }}/freebox-token"
+  register: monitoring_freebox_token
+
+- name: Prévenir que l'accès à la Freebox reste à accorder
+  ansible.builtin.debug:
+    msg: >-
+      Relevé de la Freebox en attente : lancer une fois
+      `sudo services-metrics --freebox-register` sur le serveur et valider la
+      demande sur la Freebox (voir docs/ansible.md).
+  when: monitoring_freebox_metrics and not monitoring_freebox_token.stat.exists
+
+# --- Script, configuration et minuteur ----------------------------------------
+- name: Déployer le script des relevés
+  ansible.builtin.copy:
+    src: services-metrics.py
+    dest: /usr/local/sbin/services-metrics
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Déployer la configuration des relevés
+  ansible.builtin.copy:
+    dest: "{{ monitoring_services_metrics_dir }}/config.json"
+    content: "{{ monitoring_services_metrics_config | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0600" # contient le jeton Nextcloud
+  vars:
+    monitoring_services_metrics_config:
+      collectors: >-
+        {{ (['tailscale'] if monitoring_tailscale_metrics else [])
+           + (['nextcloud'] if monitoring_nextcloud_metrics else [])
+           + (['freebox'] if monitoring_freebox_metrics and monitoring_freebox_token.stat.exists else []) }}
+      nextcloud:
+        url: "http://127.0.0.1:{{ nextcloud_apache_port | default(11000) }}"
+        token: "{{ monitoring_nextcloud_token | default('') }}"
+      freebox:
+        url: "{{ monitoring_freebox_url }}"
+        app_id: "{{ monitoring_freebox_app_id }}"
+        token_file: "{{ monitoring_services_metrics_dir }}/freebox-token"
+  no_log: true
+
+- name: Déployer le service et le minuteur des relevés
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    content: "{{ item.content }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: services-metrics.service
+      content: |
+        # Géré par Ansible (rôle monitoring).
+        [Unit]
+        Description=Relevé de Tailscale, Nextcloud et de la Freebox
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/services-metrics {{ monitoring_textfile_dir }}
+    - name: services-metrics.timer
+      content: |
+        # Géré par Ansible (rôle monitoring).
+        [Unit]
+        Description=Relevé de Tailscale, Nextcloud et de la Freebox toutes les 2 minutes
+
+        [Timer]
+        OnBootSec=2min
+        OnUnitActiveSec=2min
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  register: monitoring_services_metrics_units
+
+- name: Activer le relevé
+  ansible.builtin.systemd:
+    name: services-metrics.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ monitoring_services_metrics_units is changed }}"
+  ignore_errors: "{{ ansible_check_mode }}" # unités absentes en simulation

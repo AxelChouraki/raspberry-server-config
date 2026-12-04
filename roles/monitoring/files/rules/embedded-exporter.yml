@@ -1,3 +1,5 @@
+# Cibles marquées on_demand="true" (Minecraft, allumé et éteint à la main)
+# exclues des alertes « cible injoignable » (modification locale).
 groups:
 
 - name: EmbeddedExporter
@@ -14,7 +16,7 @@ groups:
         description: "A Prometheus job has disappeared\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
 
     - alert: PrometheusTargetMissing
-      expr: 'up == 0'
+      expr: 'up{on_demand!="true"} == 0'
       for: 0m
       labels:
         severity: critical
@@ -23,7 +25,7 @@ groups:
         description: "A Prometheus target has disappeared. An exporter might be crashed.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
 
     - alert: PrometheusAllTargetsMissing
-      expr: 'sum by (job) (up) == 0'
+      expr: 'sum by (job) (up{on_demand!="true"}) == 0'
       for: 0m
       labels:
         severity: critical
@@ -32,7 +34,7 @@ groups:
         description: "A Prometheus job does not have living target anymore.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
 
     - alert: PrometheusTargetMissingWithWarmupTime
-      expr: 'sum by (instance, job) ((up == 0) * on (instance) group_right(job) (node_time_seconds - node_boot_time_seconds > 600))'
+      expr: 'sum by (instance, job) ((up{on_demand!="true"} == 0) * on (instance) group_right(job) (node_time_seconds - node_boot_time_seconds > 600))'
       for: 0m
       labels:
         severity: critical

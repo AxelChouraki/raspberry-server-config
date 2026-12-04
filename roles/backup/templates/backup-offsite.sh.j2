@@ -9,6 +9,8 @@ SRC="{{ backup_source_dir }}"
 DEST="{{ backup_rclone_remote }}:{{ backup_rclone_path }}"
 HC_URL="{{ backup_healthchecks_url }}"
 METRICS="{{ backup_textfile_dir }}/backup_offsite.prom"
+RUN_METRICS="{{ backup_textfile_dir }}/backup_offsite_run.prom"
+START=$(date +%s)
 
 # Ping healthchecks.io (suffixe : /start, /fail, ou rien pour « réussi »).
 ping_hc() {
@@ -17,8 +19,53 @@ ping_hc() {
   fi
 }
 
+# Écriture atomique d'un fichier de métriques (stdin -> $1).
+write_metrics() {
+  local tmp
+  tmp=$(mktemp "${1}.XXXXXX")
+  cat > "$tmp"
+  chmod 0644 "$tmp"
+  mv "$tmp" "$1"
+}
+
+# Résultat de chaque exécution, réussie ou non, et espace libre du Google
+# Drive (partagé avec Gmail et Google Photos).
+write_run_metrics() {
+  local total="" used="" free=""
+  # Si Google Drive ne répond pas, les trois valeurs restent vides.
+  read -r total used free < <(
+    rclone about "{{ backup_rclone_remote }}:" --json 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(d.get("total", ""), d.get("used", 0), d.get("free", ""))' 2>/dev/null
+  ) || true
+  {
+    echo "# HELP backup_offsite_last_run_timestamp_seconds Date de la dernière exécution de la copie hors site."
+    echo "# TYPE backup_offsite_last_run_timestamp_seconds gauge"
+    echo "backup_offsite_last_run_timestamp_seconds $(date +%s)"
+    echo "# HELP backup_offsite_last_run_success 1 si la dernière exécution a réussi, 0 sinon."
+    echo "# TYPE backup_offsite_last_run_success gauge"
+    echo "backup_offsite_last_run_success $1"
+    echo "# HELP backup_offsite_last_run_duration_seconds Durée de la dernière exécution."
+    echo "# TYPE backup_offsite_last_run_duration_seconds gauge"
+    echo "backup_offsite_last_run_duration_seconds $(( $(date +%s) - START ))"
+    if [[ -n "$total" && -n "$free" ]]; then
+      echo "# HELP backup_remote_total_bytes Capacité du stockage distant."
+      echo "# TYPE backup_remote_total_bytes gauge"
+      echo "backup_remote_total_bytes $total"
+      echo "# HELP backup_remote_used_bytes Espace utilisé sur le stockage distant (tout le compte)."
+      echo "# TYPE backup_remote_used_bytes gauge"
+      echo "backup_remote_used_bytes ${used:-0}"
+      echo "# HELP backup_remote_free_bytes Espace libre sur le stockage distant."
+      echo "# TYPE backup_remote_free_bytes gauge"
+      echo "backup_remote_free_bytes $free"
+    fi
+  } | write_metrics "$RUN_METRICS"
+}
+
 fail() {
   echo "ÉCHEC : $*" >&2
+  write_run_metrics 0 || true
   ping_hc /fail
   exit 1
 }
@@ -39,8 +86,7 @@ rclone sync "$SRC" "$DEST" --fast-list \
 
 # Métriques pour Prometheus (écriture atomique).
 size_bytes=$(du -sb "$SRC" | cut -f1)
-tmp=$(mktemp "${METRICS}.XXXXXX")
-cat > "$tmp" <<METRICS_EOF
+write_metrics "$METRICS" <<METRICS_EOF
 # HELP backup_offsite_last_success_timestamp_seconds Date de la dernière copie hors site réussie.
 # TYPE backup_offsite_last_success_timestamp_seconds gauge
 backup_offsite_last_success_timestamp_seconds $(date +%s)
@@ -48,8 +94,7 @@ backup_offsite_last_success_timestamp_seconds $(date +%s)
 # TYPE backup_offsite_repo_size_bytes gauge
 backup_offsite_repo_size_bytes ${size_bytes}
 METRICS_EOF
-chmod 0644 "$tmp"
-mv "$tmp" "$METRICS"
+write_run_metrics 1
 
 ping_hc ""
 echo "Sauvegarde hors site réussie ($size_bytes octets)."

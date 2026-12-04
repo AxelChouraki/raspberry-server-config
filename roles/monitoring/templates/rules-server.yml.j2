@@ -16,9 +16,9 @@ groups:
       # d'alerte pour eux, Grafana montre quand même s'ils répondent.
       - alert: ServiceDown
 {% if monitoring_services_on_demand %}
-        expr: probe_success{service!~"{{ monitoring_services_on_demand | join('|') }}"} == 0
+        expr: probe_success{job="services", service!~"{{ monitoring_services_on_demand | join('|') }}"} == 0
 {% else %}
-        expr: probe_success == 0
+        expr: probe_success{job="services"} == 0
 {% endif %}
         for: 5m
         labels:
@@ -102,6 +102,68 @@ groups:
           severity: warning
         annotations:
           summary: "Les métriques du SSD et de la Pi ne sont plus relevées (service hardware-metrics)"
+
+      # --- Réseau : box, Internet, DNS (sondes Blackbox) ----------------------
+      # Envoyées au retour de la connexion (Discord injoignable pendant la coupure).
+      - alert: BoxUnreachable
+        expr: probe_success{job="internet_ping", target="box"} == 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "La box ne répond plus au ping : problème de réseau local (câble, switch, box)"
+
+      - alert: InternetDown
+        expr: max(probe_success{job="internet_ping", target!="box"}) == 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Coupure Internet : plus aucun serveur public ne répond au ping"
+
+      - alert: DnsFailing
+        expr: probe_success{job="internet_dns"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Le serveur DNS {{ $labels.target }} ne répond plus"
+{% endraw %}
+
+      # --- Tailscale, Nextcloud, Freebox (script services-metrics) -----------
+      - alert: TailscaleDown
+        expr: tailscale_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Le serveur n'est plus connecté à Tailscale : services injoignables à distance"
+
+      - alert: ServicesMetricsFailing
+        expr: >-
+          services_metrics_success == 0
+          or time() - node_textfile_mtime_seconds{file=~".*/(tailscale|nextcloud|freebox)[.]prom"} > 900
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Relevé {{ $labels.collector }}{{ $labels.file }} en échec (sudo journalctl -u services-metrics)"
+{% endraw %}
+{% if 'minecraft' in services_enabled %}
+
+      # --- Minecraft (plugin PrometheusExporter) -----------------------------
+      - alert: MinecraftLagging
+        expr: mc_tps < {{ monitoring_minecraft_tps_warning }}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Minecraft saccade : {{ $value | printf \"%.1f\" }} ticks par seconde (20 = normal)"
+{% endraw %}
+{% endif %}
 {% if backup_offsite_enabled and 'nextcloud' in services_enabled %}
 
       - alert: BackupTooOld
@@ -119,5 +181,21 @@ groups:
         annotations:
 {% raw %}
           summary: "Le dépôt de sauvegarde pèse {{ $value | humanize1024 }}o : il approche la limite de Google Drive"
+{% endraw %}
+
+      - alert: BackupOffsiteFailed
+        expr: backup_offsite_last_run_success == 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "La dernière copie hors site a échoué (sudo journalctl -u backup-offsite)"
+
+      - alert: GoogleDriveAlmostFull
+        expr: backup_remote_free_bytes < {{ monitoring_backup_remote_free_warning_bytes }}
+        labels:
+          severity: warning
+        annotations:
+{% raw %}
+          summary: "Plus que {{ $value | humanize1024 }}o libres sur Google Drive (partagé avec Gmail et Photos)"
 {% endraw %}
 {% endif %}

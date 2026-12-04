@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+#
+# Modules de sonde de Blackbox, appelés par Prometheus (prometheus.yml).
+modules:
+  # Le service répond-il sur son port ?
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+
+  # Ping (latence, pertes). Sans droits root : sockets ICMP « datagramme »,
+  # autorisées par net.ipv4.ping_group_range.
+  icmp:
+    prober: icmp
+    timeout: 5s
+
+  # Le serveur DNS répond-il, et en combien de temps ?
+  dns:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: {{ monitoring_internet_dns_query }}
+      query_type: A
+      transport_protocol: udp
+      valid_rcodes: [NOERROR]

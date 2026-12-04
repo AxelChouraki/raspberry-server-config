@@ -44,6 +44,28 @@ monitoring_probe_targets:
   minecraft: "127.0.0.1:25565"
   bourse: "127.0.0.1:8000" # API des formulaires du projet bourse
 
+# Connexion Internet : ping vers ces adresses (latence, pertes, coupures) et
+# résolution DNS par ces serveurs. Le DNS de la box est ajouté
+# automatiquement (serveur DNS de la machine).
+monitoring_internet_ping_targets:
+  cloudflare: 1.1.1.1
+  google: 8.8.8.8
+  cloudflare-ipv6: "2606:4700:4700::1111"
+monitoring_internet_dns_servers:
+  cloudflare: 1.1.1.1
+# Nom résolu par la sonde DNS.
+monitoring_internet_dns_query: www.google.com
+
+# Relevés du script services-metrics (toutes les 2 minutes).
+monitoring_services_metrics_dir: /etc/services-metrics
+monitoring_tailscale_metrics: true
+# Statistiques de Nextcloud (application serverinfo, jeton créé par Ansible).
+monitoring_nextcloud_metrics: "{{ 'nextcloud' in services_enabled }}"
+# Freebox : nécessite d'autoriser une fois l'accès (docs/ansible.md).
+monitoring_freebox_metrics: true
+monitoring_freebox_url: http://mafreebox.freebox.fr
+monitoring_freebox_app_id: fr.rpi2.monitoring
+
 # Seuils d'alerte.
 monitoring_disk_usage_warning_percent: 85
 # SSD : usure (0 % neuf, 100 % = endurance garantie atteinte) et température
@@ -52,6 +74,10 @@ monitoring_ssd_wear_warning_percent: 80
 monitoring_ssd_temperature_warning_celsius: 80
 monitoring_backup_max_age_hours: 30
 monitoring_backup_size_warning_bytes: 90000000000 # 90 Go, pour un Google Drive de 100 Go
+# Espace libre minimal sur Google Drive (partagé avec Gmail et Google Photos).
+monitoring_backup_remote_free_warning_bytes: 5000000000 # 5 Go
+# Minecraft : sous 18 ticks par seconde (20 = normal), le jeu saccade.
+monitoring_minecraft_tps_warning: 18
 
 # Secrets (définis dans group_vars/all/secrets.yml).
 discord_webhook_url: ""

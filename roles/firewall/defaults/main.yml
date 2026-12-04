@@ -32,7 +32,8 @@ firewall_lan_block: true
 firewall_lan_blocked: []
 
 # Exceptions au blocage, déduites des informations de la machine :
-# - les serveurs DNS (port 53) et la passerelle pour le DHCP (port 67) ;
+# - les serveurs DNS (port 53) et la passerelle pour le DHCP (port 67) et le
+#   ping (sonde du monitoring) ;
 # - l'ICMPv6, indispensable à IPv6 (découverte des voisins) ;
 # - Tailscale, qui parle en direct (UDP) aux autres machines du tailnet
 #   présentes sur le LAN ; sans cela, il passerait par un relais lent.

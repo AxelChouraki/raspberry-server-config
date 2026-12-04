@@ -17,6 +17,17 @@ minecraft_mem_limit: 4g
 minecraft_port: 25565 # local, sur 127.0.0.1
 minecraft_serve_port: 25565 # sur Tailscale : <machine>.<tailnet>.ts.net:25565
 
+# Plugins téléchargés par l'image au démarrage (serveurs PAPER, SPIGOT...),
+# par URL. Les fichiers .jar vont dans data/plugins ; ils ne font pas partie
+# du monde.
+minecraft_plugins: []
+
+# Métriques pour Prometheus (joueurs, TPS, mémoire...) : plugin
+# https://github.com/sladkoff/minecraft-prometheus-exporter, port local.
+minecraft_metrics: true
+minecraft_metrics_plugin_url: https://github.com/sladkoff/minecraft-prometheus-exporter/releases/download/v3.1.2/minecraft-prometheus-exporter-3.1.2.jar
+minecraft_metrics_port: 9940
+
 # Variables supplémentaires de l'image (server.properties, etc.).
 minecraft_env:
   VIEW_DISTANCE: "8"

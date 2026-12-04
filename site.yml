@@ -33,3 +33,18 @@
     - { role: nextcloud, tags: [services, nextcloud] }
     # Sauvegarde hors site
     - { role: backup, tags: [backup] }
+  post_tasks:
+    # Trait vertical « Déploiement » sur les graphes de Grafana (annotation
+    # lue dans Prometheus). Écrit seulement si le déploiement a réussi.
+    - name: Noter le déploiement pour Grafana
+      ansible.builtin.copy:
+        dest: "{{ monitoring_textfile_dir | default('/var/lib/node_exporter/textfile') }}/ansible_deploy.prom"
+        content: |
+          # HELP ansible_last_deploy_timestamp_seconds Date du dernier déploiement Ansible réussi.
+          # TYPE ansible_last_deploy_timestamp_seconds gauge
+          ansible_last_deploy_timestamp_seconds{tags="{{ ansible_run_tags | join(',') }}"} {{ now().timestamp() | int }}
+        owner: root
+        group: root
+        mode: "0644"
+      when: "'monitoring' in services_enabled and not ansible_check_mode"
+      tags: [always]

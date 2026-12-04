@@ -11,11 +11,14 @@
     state: absent
   when: monitoring_compose.stat.exists
 
-- name: Arrêter le relevé des métriques matérielles
+- name: Arrêter les relevés (matériel ; Tailscale, Nextcloud, Freebox)
   ansible.builtin.systemd:
-    name: hardware-metrics.timer
+    name: "{{ item }}"
     enabled: false
     state: stopped
+  loop:
+    - hardware-metrics.timer
+    - services-metrics.timer
   failed_when: false # jamais déployé : rien à arrêter
 
 - name: Retirer Grafana de Tailscale

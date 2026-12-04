@@ -56,8 +56,8 @@ services:
       - /:/host:ro,rslave
       - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
 
-  # Vérifie que les services répondent (configuration par défaut de l'image,
-  # module tcp_connect).
+  # Sondes : les services répondent-ils, Internet et le DNS aussi
+  # (blackbox.yml).
   blackbox:
     image: {{ monitoring_blackbox_image }}
     container_name: blackbox
@@ -66,6 +66,8 @@ services:
     command:
       - --config.file=/etc/blackbox_exporter/config.yml
       - --web.listen-address=127.0.0.1:{{ monitoring_blackbox_port }}
+    volumes:
+      - ./blackbox.yml:/etc/blackbox_exporter/config.yml:ro
 
   # Premier accès : admin / admin, Grafana impose alors un nouveau mot de passe.
   grafana:
