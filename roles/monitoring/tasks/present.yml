@@ -214,7 +214,7 @@
 - name: Variables de Grafana pour le projet bourse
   ansible.builtin.copy:
     content: |
-      # {{ ansible_managed }}
+      # Géré par Ansible (rôle monitoring) : ne pas modifier à la main.
       BOURSE_PG_ADDRESS=127.0.0.1:{{ bourse_postgres_port }}
       POSTGRES_DB=bourse
       GRAFANA_DB_PASSWORD={{ bourse_grafana_db_password }}
