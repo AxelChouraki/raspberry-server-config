@@ -175,6 +175,30 @@ Retirer un nom puis lancer `ansible-playbook site.yml --tags services` arrête l
 
 Pour ajouter un service : créer un rôle sur le modèle de `minecraft` (un `compose.yml`, des ports publiés uniquement sur `127.0.0.1`, une publication via `tailscale serve`), puis l'ajouter à `site.yml`.
 
+## SSH et chiffrement
+
+- **Connexion par clé uniquement**, clés **Ed25519**. La liste `ssh_authorized_keys` (dans `group_vars/all/main.yml`) est **exclusive** : une clé qui n'y est pas est retirée de la Pi au déploiement. Toujours y garder la clé du poste qui déploie.
+- **Échange de clés post-quantique** : `mlkem768x25519-sha256` (ML-KEM, standard du NIST) en premier, puis `sntrup761x25519` pour les clients plus anciens (OpenSSH de WSL et de Windows). Une conversation SSH enregistrée aujourd'hui ne pourra pas être déchiffrée par un futur ordinateur quantique.
+- **Clé d'hôte** de la Pi : Ed25519 uniquement.
+- **Sauvegardes** : Borg chiffre en AES-256 (symétrique), sans RSA ni courbe elliptique ; un ordinateur quantique n'y change rien en pratique. Le point faible est le mot de passe Borg : le garder hors de la Pi.
+
+### Remplacer une clé SSH
+
+1. Sur le PC (PowerShell), créer la clé, avec une passphrase :
+   ```powershell
+   ssh-keygen -t ed25519 -C "sramy@<nom-du-pc>"
+   ```
+2. La copier dans WSL (qui utilise la même clé) :
+   ```bash
+   cp /mnt/c/Users/sramy/.ssh/id_ed25519 /mnt/c/Users/sramy/.ssh/id_ed25519.pub ~/.ssh/ && chmod 600 ~/.ssh/id_ed25519
+   ```
+3. **Ajouter** sa ligne (`cat ~/.ssh/id_ed25519.pub`) à `ssh_authorized_keys`, **sans retirer l'ancienne**, puis commit, push, `git pull` et `ansible-playbook site.yml --tags ssh`.
+4. Vérifier que la nouvelle clé suffit :
+   ```bash
+   ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes sramy@rpi2 exit
+   ```
+5. Seulement ensuite, retirer l'ancienne clé de la liste et redéployer `--tags ssh` : elle est supprimée de la Pi. Supprimer aussi l'ancienne clé privée du PC et de WSL.
+
 ## Pare-feu
 
 ### Le piège de Docker

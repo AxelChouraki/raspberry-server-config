@@ -10,12 +10,15 @@ ssh_max_auth_tries: 3
 ssh_password_authentication: false
 ssh_permit_root_login: false
 
+# Clé d'hôte Ed25519 uniquement (pas de RSA).
 ssh_host_keys:
   - /etc/ssh/ssh_host_ed25519_key
-  - /etc/ssh/ssh_host_rsa_key
-# Algorithmes recommandés par ssh-audit. Uniquement des échanges de clés à
-# courbes elliptiques : /etc/ssh/moduli n'est plus utilisé, inutile de le régénérer.
+# Échanges de clés : d'abord les hybrides post-quantiques (ML-KEM, standard du
+# NIST, par défaut dans OpenSSH 10 ; puis sntrup761 pour les clients plus
+# anciens), puis curve25519 seul en dernier recours. Pas de Diffie-Hellman
+# classique : /etc/ssh/moduli n'est plus utilisé.
 ssh_kex_algorithms:
+  - mlkem768x25519-sha256
   - sntrup761x25519-sha512@openssh.com
   - curve25519-sha256
   - curve25519-sha256@libssh.org

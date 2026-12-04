@@ -1,12 +1,13 @@
 ---
-- name: Installer les clés SSH autorisées
+# exclusive : les clés absentes de ssh_authorized_keys sont retirées de la Pi.
+# Toujours garder dans la liste la clé du poste qui déploie !
+- name: Installer les clés SSH autorisées (et retirer les autres)
   ansible.posix.authorized_key:
     user: "{{ default_user }}"
-    key: "{{ item }}"
+    key: "{{ ssh_authorized_keys | join('\n') }}"
+    exclusive: true
     state: present
-  loop: "{{ ssh_authorized_keys }}"
-  loop_control:
-    label: "{{ item.split(' ')[-1] }}"
+  when: ssh_authorized_keys | length > 0
 
 # Port est cumulatif dans sshd_config (plusieurs lignes = plusieurs ports) :
 # on le gère dans le fichier principal, le reste part dans un drop-in.

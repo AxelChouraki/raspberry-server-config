@@ -48,7 +48,7 @@ Chaque appareil autorisé fait partie du réseau Tailscale (le « tailnet » `mu
 | Administration AIO | `https://rpi2.mudpuppy-bicolor.ts.net:8443` | `127.0.0.1:8080` |
 | Grafana | `https://rpi2.mudpuppy-bicolor.ts.net:3000` | `127.0.0.1:3000` |
 | Minecraft | `rpi2.mudpuppy-bicolor.ts.net:25565` | `127.0.0.1:25565` |
-| SSH | `ssh sramy@rpi2` (Tailscale) ou `ssh sramy@192.168.1.3` (LAN, secours) | sshd, clé uniquement |
+| SSH | `ssh sramy@rpi2` (Tailscale) ou `ssh sramy@192.168.1.3` (LAN, secours) | sshd, clé Ed25519 uniquement, échange de clés post-quantique ([détails](ansible.md#ssh-et-chiffrement)) |
 
 Les conteneurs n'écoutent que sur `127.0.0.1` : même sans pare-feu, ils ne seraient pas joignables depuis le LAN. C'est `tailscale serve` qui les publie sur le tailnet. Seul Talk (port 3478, pour relayer les appels) est publié par AIO sur toutes les interfaces ; le pare-feu le rend injoignable depuis le LAN et Internet.
 
