@@ -21,8 +21,9 @@ bourse_api_serve_port: 8000
 # Nom de la machine sur le tailnet (rpi2.<tailnet>.ts.net). Vide : lu dans `tailscale status`.
 bourse_public_host: ""
 
-# Tarif Fortuneo du compte-titres : starter | progress | trader_pro
-bourse_tarif: starter
+# Tarif Fortuneo du compte-titres : starter | progress | trader_pro (Configuration Bourse
+# du site Fortuneo). Compte-titres de Genkis : Progress.
+bourse_tarif: progress
 
 # Plafonds de mémoire (le worker charge un modèle de sentiment d'environ 1 Go).
 bourse_worker_mem_limit: 2g
@@ -33,6 +34,9 @@ bourse_postgres_mem_limit: 512m
 bourse_grafana_plugins: volkovlabs-form-panel@6.3.6
 
 # Secrets (définis dans group_vars/all/secrets.yml).
+# Salon Discord des alertes du projet (contrôles du plan, stops, jobs). Vide : celui par
+# défaut du serveur (discord_webhook_url).
+bourse_discord_webhook_url: ""
 bourse_postgres_password: ""
 bourse_grafana_db_password: ""
 bourse_eodhd_api_key: ""

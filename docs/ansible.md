@@ -100,7 +100,8 @@ nano group_vars/all/secrets.yml                  # renseigner les vraies valeurs
 |--------|-------------|-------|---------------|
 | `discord_webhook_critical_url` | Oui* | Alertes critiques du serveur (salon `rpi-critical-alerting`) | Discord > paramètres du salon > Intégrations > Webhooks > copier l'URL (ou en créer un) |
 | `discord_webhook_warning_url` | Oui* | Avertissements du serveur (salon `rpi-warning-alerting`) | Idem, dans l'autre salon |
-| `discord_webhook_url` | Non* | Alertes du projet bourse ; et celles du serveur si les deux précédents sont absents | Idem |
+| `discord_webhook_url` | Non* | Alertes du serveur si les deux précédents sont absents ; du projet bourse si `bourse_discord_webhook_url` est absent | Idem |
+| `bourse_discord_webhook_url` | Non | Alertes du projet bourse, dans leur propre salon ([bourse.md](bourse.md)) | Idem |
 | `healthchecks_watchdog_url` | Non | Témoin externe du monitoring | healthchecks.io, page du contrôle « rpi2 monitoring » |
 | `backup_healthchecks_url` | Non | Témoin externe de la sauvegarde | healthchecks.io, page du contrôle « rpi2 sauvegarde » |
 | `tailscale_authkey` | Non | Connexion automatique à Tailscale ; sinon `sudo tailscale up` à la main | Console Tailscale > Settings > Keys |

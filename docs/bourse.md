@@ -14,6 +14,8 @@ Le service `bourse` déploie le dépôt privé [stock-market-analyzer](https://g
 
 Le projet n'a **pas** son propre Grafana sur la Pi : le rôle `monitoring` charge ses fichiers (source de données Postgres en lecture seule, dashboards, règles d'alerte, point de contact et politique Discord). Il n'utilise pas non plus le Postgres de Nextcloud AIO : il a le sien.
 
+Tarif Fortuneo pris en compte dans les calculs : `bourse_tarif` (défaut `progress`, celui du compte-titres).
+
 Mémoire plafonnée : worker 2 Go (modèle de sentiment, ~1 Go en pointe), API et Postgres 512 Mo. Image Docker d'environ 2 Go (PyTorch CPU).
 
 ## Mise en place (une fois)
@@ -22,6 +24,7 @@ Mémoire plafonnée : worker 2 Go (modèle de sentiment, ~1 Go en pointe), API e
    ```bash
    openssl rand -hex 24      # deux fois : bourse_postgres_password, bourse_grafana_db_password
    ```
+   puis `bourse_discord_webhook_url` : le webhook d'un salon Discord dédié aux alertes du projet (Discord > paramètres du salon > *Intégrations* > *Webhooks* > *Nouveau webhook* > *Copier l'URL* ; vide : le salon de `discord_webhook_url`),
    et, facultatif, `bourse_eodhd_api_key` (clé gratuite EODHD). Ces mots de passe sont fixés au premier démarrage de la base : ne plus les changer ensuite sans suivre la doc du projet.
 2. **Activer** : `bourse` dans `services_enabled` (`group_vars/all/main.yml`, déjà fait).
 3. **Premier lancement**, depuis WSL :

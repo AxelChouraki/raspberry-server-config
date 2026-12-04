@@ -6,10 +6,12 @@
       - bourse_grafana_db_password | length >= 16
       - bourse_postgres_password is match('^[A-Za-z0-9]+$')
       - bourse_grafana_db_password is match('^[A-Za-z0-9]+$')
+      - (bourse_discord_webhook_url or discord_webhook_url | default('')) | length > 0
     fail_msg: >-
       Renseigner bourse_postgres_password et bourse_grafana_db_password dans
       group_vars/all/secrets.yml (16 caractères ou plus, lettres et chiffres seulement :
-      `openssl rand -hex 24`). Voir docs/bourse.md.
+      `openssl rand -hex 24`), et bourse_discord_webhook_url (salon Discord des alertes du
+      projet ; à défaut discord_webhook_url). Voir docs/bourse.md.
     quiet: true
 
 # Adresse publique (Tailscale) : celle de l'API vue du navigateur et de Grafana (CORS).
