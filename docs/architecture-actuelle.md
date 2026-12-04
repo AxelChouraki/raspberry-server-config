@@ -84,8 +84,8 @@ Serveur Paper en **1.21.1** (version du monde importé), image `itzg/minecraft-s
 Cinq conteneurs, sans port publié hors de la machine (réseau de l'hôte, `127.0.0.1`) :
 
 ```
-node-exporter (capteurs) ──┐
-blackbox (test des ports) ─┼─▶ prometheus (historique, règles) ─▶ alertmanager ─┬─▶ Discord (alertes)
+node-exporter (capteurs) ──┐                                                     ┌─▶ Discord #rpi-critical-alerting
+blackbox (test des ports) ─┼─▶ prometheus (historique, règles) ─▶ alertmanager ─┼─▶ Discord #rpi-warning-alerting
                            │              │                                     └─▶ healthchecks.io (signal de vie, 1/h)
                            │              ▼
                            │          grafana (tableaux de bord)

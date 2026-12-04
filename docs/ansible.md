@@ -98,7 +98,9 @@ nano group_vars/all/secrets.yml                  # renseigner les vraies valeurs
 
 | Secret | Obligatoire | Usage | Où le trouver |
 |--------|-------------|-------|---------------|
-| `discord_webhook_url` | Oui | Alertes du monitoring | Discord > paramètres du salon > Intégrations > Webhooks > copier l'URL (ou en créer un) |
+| `discord_webhook_critical_url` | Oui* | Alertes critiques du serveur (salon `rpi-critical-alerting`) | Discord > paramètres du salon > Intégrations > Webhooks > copier l'URL (ou en créer un) |
+| `discord_webhook_warning_url` | Oui* | Avertissements du serveur (salon `rpi-warning-alerting`) | Idem, dans l'autre salon |
+| `discord_webhook_url` | Non* | Alertes du projet bourse ; et celles du serveur si les deux précédents sont absents | Idem |
 | `healthchecks_watchdog_url` | Non | Témoin externe du monitoring | healthchecks.io, page du contrôle « rpi2 monitoring » |
 | `backup_healthchecks_url` | Non | Témoin externe de la sauvegarde | healthchecks.io, page du contrôle « rpi2 sauvegarde » |
 | `tailscale_authkey` | Non | Connexion automatique à Tailscale ; sinon `sudo tailscale up` à la main | Console Tailscale > Settings > Keys |
@@ -289,6 +291,21 @@ Alertes propres à ce serveur, en plus des règles génériques :
 - **BackupTooBig** : le dépôt de sauvegarde dépasse 90 Go (limite Google Drive : 100 Go).
 
 Prometheus et Alertmanager n'ont pas d'interface publiée. Pour les consulter : `ssh -L 9090:127.0.0.1:9090 sramy@192.168.1.3`, puis `http://localhost:9090` dans le navigateur.
+
+### Alertes Discord
+
+Les alertes arrivent dans **deux salons**, selon leur gravité :
+
+| Salon | Webhook | Alertes |
+|-------|---------|---------|
+| `rpi-critical-alerting` | `discord_webhook_critical_url` | `critical` : service tombé, SSD en danger, sauvegarde trop vieille, disque plein... À garder avec les notifications. |
+| `rpi-warning-alerting` | `discord_webhook_warning_url` | `warning` et `info` : chaleur, charge, avertissements. Peut être mis en sourdine et consulté de temps en temps. |
+
+Mise en place : créer un serveur Discord dédié aux alertes, les deux salons, un webhook par salon (paramètres du salon > Intégrations > Webhooks), mettre les URL dans `secrets.yml`, puis `ansible-playbook site.yml --tags monitoring`. Pour un autre projet, ajouter un salon et son propre webhook.
+
+Sur healthchecks.io, faire pointer l'intégration Discord vers `rpi-critical-alerting` : quand elle parle, c'est que la Pi entière ou la sauvegarde est tombée.
+
+Une alerte est renvoyée toutes les 3 h tant qu'elle dure, et un message « résolu » part quand elle s'arrête.
 
 ### Tableaux de bord
 

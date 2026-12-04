@@ -55,6 +55,10 @@ monitoring_backup_size_warning_bytes: 90000000000 # 90 Go, pour un Google Drive 
 
 # Secrets (définis dans group_vars/all/secrets.yml).
 discord_webhook_url: ""
+# Salons Discord des alertes du serveur, selon leur gravité. Par défaut, tout
+# va dans discord_webhook_url.
+discord_webhook_critical_url: "{{ discord_webhook_url }}"
+discord_webhook_warning_url: "{{ discord_webhook_url }}"
 # URL de ping healthchecks.io : Alertmanager y envoie l'alerte « Watchdog »
 # toutes les `monitoring_watchdog_interval`. Vide = pas de témoin externe.
 # Le contrôle healthchecks.io doit avoir la même période.

@@ -12,7 +12,7 @@
     - name: Vérifier que les secrets sont chargés
       ansible.builtin.assert:
         that:
-          - discord_webhook_url | default('') | length > 0
+          - (discord_webhook_url | default('') ~ discord_webhook_critical_url | default('')) | length > 0
         fail_msg: >-
           Secrets introuvables : créer group_vars/all/secrets.yml à partir de
           secrets.example.yml (voir docs/ansible.md).

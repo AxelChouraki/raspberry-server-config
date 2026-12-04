@@ -1,6 +1,8 @@
 # {{ ansible_managed }}
+# Deux salons Discord selon la gravité : critical d'un côté, warning et info
+# de l'autre (qu'on peut mettre en sourdine).
 route:
-  receiver: discord
+  receiver: discord-warning
   group_by: ['alertname']
   group_wait: 30s
   group_interval: 5m
@@ -16,11 +18,16 @@ route:
 {% else %}
       receiver: blackhole
 {% endif %}
+    - matchers: ['severity="critical"']
+      receiver: discord-critical
 
 receivers:
-  - name: discord
+  - name: discord-warning
     discord_configs:
-      - webhook_url: '{{ discord_webhook_url }}'
+      - webhook_url: '{{ discord_webhook_warning_url }}'
+  - name: discord-critical
+    discord_configs:
+      - webhook_url: '{{ discord_webhook_critical_url }}'
 {% if healthchecks_watchdog_url %}
   - name: healthchecks
     webhook_configs:

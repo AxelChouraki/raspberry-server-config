@@ -21,6 +21,17 @@
       Déployer le projet (ansible-playbook site.yml --tags bourse,monitoring).
   when: "'bourse' in services_enabled and not monitoring_bourse"
 
+- name: Vérifier les salons Discord des alertes
+  ansible.builtin.assert:
+    that:
+      - discord_webhook_critical_url | length > 0
+      - discord_webhook_warning_url | length > 0
+    fail_msg: >-
+      Webhook Discord manquant : renseigner discord_webhook_critical_url et
+      discord_webhook_warning_url (ou discord_webhook_url pour les deux) dans
+      group_vars/all/secrets.yml.
+    quiet: true
+
 - name: Créer les dossiers du monitoring
   ansible.builtin.file:
     path: "{{ item }}"

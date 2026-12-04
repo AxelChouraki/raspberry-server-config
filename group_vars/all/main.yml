@@ -53,6 +53,7 @@ backup_rclone_remote: gdrive
 backup_rclone_path: rpi2-backup/nextcloud-borg
 
 # --- Secrets ----------------------------------------------------------------
-# discord_webhook_url, healthchecks_watchdog_url, backup_healthchecks_url,
+# discord_webhook_critical_url, discord_webhook_warning_url, discord_webhook_url,
+# healthchecks_watchdog_url, backup_healthchecks_url,
 # tailscale_authkey et bourse_* sont dans secrets.yml (ignoré par git, voir
 # secrets.example.yml).
