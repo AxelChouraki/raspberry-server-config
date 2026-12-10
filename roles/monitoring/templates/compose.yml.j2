@@ -78,6 +78,10 @@ services:
     environment:
       GF_SERVER_HTTP_ADDR: 127.0.0.1
       GF_SERVER_HTTP_PORT: "{{ monitoring_grafana_port }}"
+{% if monitoring_grafana_host | default('') | length > 0 %}
+      # Adresse vue du navigateur : liens des notifications (Discord).
+      GF_SERVER_ROOT_URL: "https://{{ monitoring_grafana_host }}:{{ monitoring_grafana_serve_port }}/"
+{% endif %}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
 {% if monitoring_bourse | default(false) %}

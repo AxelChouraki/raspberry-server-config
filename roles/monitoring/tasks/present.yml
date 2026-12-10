@@ -257,6 +257,23 @@
   when: not monitoring_bourse
   notify: Restart monitoring
 
+# Adresse publique de Grafana (GF_SERVER_ROOT_URL) : liens « Source » et « Silence » des
+# notifications. Sans Tailscale, Grafana garde son adresse par défaut (localhost).
+- name: Lire le nom Tailscale de la machine (liens de Grafana)
+  ansible.builtin.command: tailscale status --json
+  register: monitoring_tailscale_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: monitoring_grafana_public_host | length == 0
+
+- name: Retenir l'adresse publique de Grafana
+  ansible.builtin.set_fact:
+    monitoring_grafana_host: >-
+      {{ monitoring_grafana_public_host if monitoring_grafana_public_host | length > 0
+         else ((monitoring_tailscale_status.stdout | default('{}', true) | from_json).Self.DNSName
+               | default('') | regex_replace('\.$', '')) }}
+
 - name: Déployer le fichier Docker Compose
   ansible.builtin.template:
     src: compose.yml.j2

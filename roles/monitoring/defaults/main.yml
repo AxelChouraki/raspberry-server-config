@@ -22,6 +22,10 @@ monitoring_grafana_port: 3000
 
 # Port de Grafana sur le réseau Tailscale : https://<machine>.<tailnet>.ts.net:3000
 monitoring_grafana_serve_port: 3000
+# Nom de la machine sur le tailnet, pour les liens des notifications Grafana (Discord) :
+# https://<machine>.<tailnet>.ts.net:3000 au lieu de http://localhost:3000. Vide : lu dans
+# `tailscale status`.
+monitoring_grafana_public_host: ""
 
 monitoring_scrape_interval: 15s
 monitoring_retention_time: 30d
