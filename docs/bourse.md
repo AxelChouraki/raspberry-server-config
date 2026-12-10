@@ -57,10 +57,10 @@ Mémoire plafonnée : worker 2 Go (modèle de sentiment, ~1 Go en pointe), API e
 Après un `git push` du dépôt bourse :
 
 ```bash
-ansible-playbook site.yml --tags bourse,monitoring      # ou --tags bourse si grafana/provisioning/ n'a pas changé
+git pull && ansible-playbook site.yml --tags bourse,monitoring      # ou --tags bourse si grafana/provisioning/ n'a pas changé
 ```
 
-Le rôle fait le `git pull`, reconstruit l'image si le code a changé (le worker applique les migrations à son démarrage) et recharge les fichiers de Grafana. Les dashboards seuls sont relus par Grafana chaque minute.
+Le `git pull` met à jour ce dépôt-ci (rôles Ansible) ; le rôle fait ensuite celui du dépôt bourse, reconstruit l'image si le code a changé (le worker applique les migrations à son démarrage) et recharge les fichiers de Grafana. Les dashboards seuls sont relus par Grafana chaque minute.
 
 ## Depuis le PC
 
